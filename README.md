@@ -1,3 +1,5 @@
+**[Download the app (latest release)](https://github.com/samvaillanc0urt/FCXD_SVv1/releases/latest).** Get `FCXD_SVv1.mlappinstall`, and `FCXD_Plot_SVv1.mlappinstall` for the Plot tab, then double-click each one to install. The green **Code** button gives the source only, without ffmpeg.
+
 # FCXD_SVv1
 
 MATLAB app for **platform-mediated avoidance (PMA) with reward** in mice. It designs the session, runs it on the rig with live mouse tracking, and plots the behavior across days. It replaces the lab's older FCXD_Reward_PMA app and was built for the Behavior Room C rig (Point Grey camera, two Arduinos, a shocker, a speaker, and a reward port).
