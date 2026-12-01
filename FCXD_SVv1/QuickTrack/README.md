@@ -4,7 +4,7 @@ BIOBSERVE-style background subtraction in MATLAB (R2020b + Image Processing Tool
 
 ## Slider window (like BIOBSERVE "Filters and Objects")
 ```matlab
-addpath('C:\Users\wilke\Desktop\Claude Projects\MATLAB Software\QuickTrack')
+addpath('C:\path\to\FCXD_SVv1\QuickTrack')
 qt_tuner                                   % then "Add videos..." / "Add folder..."
 qt_tuner('D:\data\M1_TrainD1_preprocessed.mp4')
 ```
