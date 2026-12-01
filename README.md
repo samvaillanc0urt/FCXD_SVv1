@@ -154,6 +154,8 @@ Each session gets its own folder, made by the app from the Experiment ID.
 
 What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both apps check each other's version (API 1).
 
+The code here is the released code with two small differences. Two self-tests and two READMEs use example folder paths instead of the lab's, and the developer notes (`*_GUIDE_FOR_CLAUDE.md`) are left out. The installers in Releases are unchanged.
+
 ## Credits
 - [Psychtoolbox](http://psychtoolbox.org/) (sound) and the [TDT MATLAB SDK](https://github.com/tdtneuro/TDTMatlabSDK) are separate projects. The small parts the app uses are in `FCXD_SVv1\third_party\`. [ffmpeg](https://ffmpeg.org/) is in the installer only.
 - The Plot tab's behavior definitions follow BK's PMA Lab app and the pma_extractor report in [PMA_Analysis_MATLAB_Scripts](https://github.com/samvaillanc0urt/PMA_Analysis_MATLAB_Scripts).
