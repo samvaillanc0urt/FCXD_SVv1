@@ -1,0 +1,28 @@
+# (make_github_repo.ps1 writes this as .gitignore: Box Drive drops files named .gitignore)
+# MATLAB autosave / editor files
+*.asv
+*.m~
+# Python cache
+__pycache__/
+*.pyc
+# Keep data out of the code repo
+*.mat
+*.mp4
+*.avi
+*.h5
+*.tev
+*.tsq
+*.tbk
+*.tdx
+*.tin
+*.tnt
+*.sev
+# Installers go to GitHub Releases, not into the code
+*.mlappinstall
+*.prj
+# ffmpeg (about 97 MB per program): in the installer only, see the README
+FCXD_SVv1/third_party/ffmpeg/
+# Each PC's own settings (never in a release)
+FCXD_SVv1/presets/
+FCXD_SVv1/QuickTrack/settings/
+FCXD_SVv1/third_party/ArduinoIDE/

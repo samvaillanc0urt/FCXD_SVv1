@@ -1,0 +1,167 @@
+[
+  {
+    "name": "VIP Red",
+    "hex": "#B40000",
+    "rgb": [
+      180,
+      0,
+      0
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #B40001, 2026-09-29. Same as the VIP red in the lab's Interneuron figure (PVSSTVIP_duringTMS.ai, #B40000)"
+  },
+  {
+    "name": "Shock Red",
+    "hex": "#D72328",
+    "rgb": [
+      215,
+      35,
+      40
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #D72228 (2026-09-28 palette swatch) / #D91F1F (earlier 'shock color' swatch). #D72328 is the value in the Fig. 1I graphics"
+  },
+  {
+    "name": "sRGECO Red",
+    "hex": "#FA878C",
+    "rgb": [
+      250,
+      135,
+      140
+    ],
+    "status": "R01 figure",
+    "source": "No swatch from Sam. SST/sRGECO header red in his R01 dual-color figure (R01 PDF p. 4); the trace red there is #ED5C62"
+  },
+  {
+    "name": "SST Orange",
+    "hex": "#CF6721",
+    "rgb": [
+      207,
+      103,
+      33
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #CF6721. Same as the 'Sst' text on the deck's photometry slides"
+  },
+  {
+    "name": "Cajal Brown",
+    "hex": "#876B39",
+    "rgb": [
+      135,
+      107,
+      57
+    ],
+    "status": "exact",
+    "source": "Sam's choice 2026-09-30: keep #876B39, the deck accent since 2026-09-28. (His original swatch converts to #8C6A2F, the deck's earlier ochre; he preferred to keep 876B39.)"
+  },
+  {
+    "name": "Coil Brown",
+    "hex": "#BA8054",
+    "rgb": [
+      186,
+      128,
+      84
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB, 2026-09-29: the coil is shaded, so this is the median (range #B47B50 to #BF8558). Coil of the Cell 2026 Fig. 1A rig picture (setup.png); the flat accent tan there is #C58D5F"
+  },
+  {
+    "name": "PV Yellow",
+    "hex": "#F7AB03",
+    "rgb": [
+      247,
+      171,
+      3
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #F7AB05. Same as the 'Pv' text on the deck's photometry slides (#F7AB03)"
+  },
+  {
+    "name": "CORT Green",
+    "hex": "#55730F",
+    "rgb": [
+      85,
+      115,
+      15
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #557310. Same as the green in the lab's Cell 2026 Fig. 1 original (setup_behavior_rev2.ai / behavior.pdf, #55730F). Was #BBD981 (a lighter Cell green) until 2026-09-30"
+  },
+  {
+    "name": "GCaMP Green",
+    "hex": "#65ED65",
+    "rgb": [
+      101,
+      237,
+      101
+    ],
+    "status": "R01 figure",
+    "source": "No swatch from Sam. PV/GCaMP header green in his R01 dual-color figure (R01 PDF p. 4); the trace green there is #00D66A"
+  },
+  {
+    "name": "IT Blue",
+    "hex": "#206086",
+    "rgb": [
+      32,
+      96,
+      134
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #216086. Same as the IT traces in the lab's Cell 2026 photometry figure (photometry_rev.ai, #206086)"
+  },
+  {
+    "name": "UCLA Blue",
+    "hex": "#2774AE",
+    "rgb": [
+      39,
+      116,
+      174
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #2874AE. UCLA's official brand blue is #2774AE"
+  },
+  {
+    "name": "ChR Blue",
+    "hex": "#26ADE3",
+    "rgb": [
+      38,
+      173,
+      227
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB, 2026-09-29 (raw screenshot number #55ABDE). Source figure not found in Sam's files; the closest lab blue is #23B0D9 (photometry figures)"
+  },
+  {
+    "name": "TMS Blue",
+    "hex": "#64A3D8",
+    "rgb": [
+      100,
+      163,
+      216
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #65A2D6. Same as the aiTBS blue in the Cell 2026 Fig. 1 (#64A3D8)"
+  },
+  {
+    "name": "PT Purple",
+    "hex": "#924474",
+    "rgb": [
+      146,
+      68,
+      116
+    ],
+    "status": "exact",
+    "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #924474. Same as the PT traces in the Cell 2026 photometry figure"
+  },
+  {
+    "name": "Control Grey",
+    "hex": "#606060",
+    "rgb": [
+      96,
+      96,
+      96
+    ],
+    "status": "exact",
+    "source": "Sam's swatch (a neutral grey, so the colour profile doesn't change it). Was #808080 (the Cell figure's sham grey) until 2026-09-30"
+  }
+]

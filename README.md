@@ -1,0 +1,162 @@
+# FCXD_SVv1
+
+MATLAB app for **platform-mediated avoidance (PMA) with reward** in mice. It designs the session, runs it on the rig with live mouse tracking, and plots the behavior across days. It replaces the lab's older FCXD_Reward_PMA app and was built for the Behavior Room C rig (Point Grey camera, two Arduinos, a shocker, a speaker, and a reward port).
+
+It has three tabs, in two apps.
+
+| Tab | What it does | App | Version |
+|---|---|---|---|
+| **Design** | session timing, tones, shock, and reward schedule, from presets | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
+| **Run** | camera, zones (ROIs), live tracking, Launch, and the video jobs | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
+| **Plot** | behavior plots from the live tracking data, one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.0.4 (2026-11-30) |
+
+The Plot tab is a separate add-on with its own installer. Without it, FCXD_SVv1 shows Design and Run only.
+
+## Pipeline
+
+```mermaid
+flowchart TD
+    D["1 · Design tab<br/>preset · tones · shock · reward schedule"] --> R["2 · Run tab<br/>ROIs · empty box photo · Launch"]
+    RIG["Rig<br/>camera · control + reward Arduinos · speaker · TDT"] --> R
+    R --> L["Live tracking<br/>QuickTrack, every frame"]
+    R --> V["3 · Video jobs<br/>.mp4 with an info bar · copy to Box"]
+    L --> S["Session folder<br/>.mat · .mp4 · reward .txt · QuickTrack data"]
+    V --> S
+    S --> P["4 · Plot tab<br/>FCXD_Plot_SVv1"]
+    S --> A["Further analysis<br/>PMA_Analysis_MATLAB_Scripts"]
+```
+
+Run the steps in order for each session. Every step is a button in the app, so you don't need to type code or edit the scripts. For DeepLabCut, BehaviorDEPOT, and photometry, the session folders also work with [PMA_Analysis_MATLAB_Scripts](https://github.com/samvaillanc0urt/PMA_Analysis_MATLAB_Scripts).
+
+| Design | Run | Plot |
+|---|---|---|
+| ![Design tab](docs/images/design_tab.png) | ![Run tab](docs/images/run_tab.png) | ![Plot tab](docs/images/plot_tab.png) |
+
+## Install
+
+1. From this repo's **Releases**, download `FCXD_SVv1.mlappinstall` and, for the Plot tab, `FCXD_Plot_SVv1.mlappinstall`.
+2. Double-click each one. MATLAB opens and asks to install.
+3. Start it from MATLAB's **APPS** tab with **FCXD_SVv1**. `FCXD_SVv1('simulate')` runs it with no hardware.
+
+To update an installed app, install the new release the same way, with MATLAB otherwise idle. Saved presets live in `Documents\MATLAB\FCXD_SVv1\presets` and the Plot tab's colours in `Documents\MATLAB\FCXD_Plot_SVv1`, so a reinstall keeps them.
+
+To run from this code instead of an installer, see [Setup from the code](#setup-from-the-code).
+
+## Requirements
+
+| Requirement | Needed for |
+|---|---|
+| Windows | all |
+| MATLAB R2020b or newer (older ones get a message and stop) | all |
+| Signal Processing, Image Processing, and Statistics and Machine Learning Toolboxes | all |
+| Parallel Computing Toolbox | optional, faster re-tracking |
+| Image Acquisition Toolbox + its Point Grey support package (installs the camera driver) | recording on a rig |
+| MATLAB Support Package for Arduino Hardware | recording on a rig |
+| [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) 7+ (`ffmpeg.exe` and `ffprobe.exe`) | video jobs. The installer has it. The code here doesn't (see below) |
+| [Arduino IDE](https://www.arduino.cc/en/software) | uploading the reward sketch to the reward Arduino |
+
+You don't have to remember this. FCXD_SVv1 checks on start, a yellow banner says what's missing, and **Setup check** (Rig panel) lists everything with how to get it. `fcxd_requirements` prints the same list in the Command Window.
+
+## Setup from the code
+
+```matlab
+addpath('C:\path\to\FCXD_SVv1\FCXD_SVv1')          % Design + Run
+addpath('C:\path\to\FCXD_SVv1\FCXD_Plot_SVv1')     % Plot tab (optional)
+FCXD_SVv1                                          % or FCXD_SVv1('simulate')
+```
+
+ffmpeg is not in this repo because the two programs are about 97 MB each. Put `ffmpeg.exe` and `ffprobe.exe` from the essentials build in `FCXD_SVv1\third_party\ffmpeg\bin\`, and the app finds them there.
+
+## Data layout
+
+Each session gets its own folder, made by the app from the Experiment ID.
+
+```
+<Record to>\                                    the experiment folder, e.g. D:\FCXD_data\09-11-2026_Fiber.PMA
+├── TrainD2\                                    <group>_<Day>, or <Day> when the IDs have no group
+│   ├── Fib.PMA_01_TrainD2_SV_Nov16\            one mouse, one day (the Experiment ID)
+│   │   ├── <ID>_<date>_<time>.mat                       session file: settings, tone/shock/TTL times
+│   │   ├── <ID>_camera_<time>_preprocessed.mp4          ← video job, with the info bar
+│   │   ├── <ID>_reward_data_<time>.txt                  reward Arduino log: pokes and pumps
+│   │   ├── <ID>_csp_cue_frames.csv · _us_cue_frames.csv tone and shock frames
+│   │   ├── <ID>_empty_box.png                           the empty box photo (tracking background)
+│   │   ├── csp.wav                                      the tone played
+│   │   └── QuickTrack\                                  ← live tracking
+│   │       ├── <video>_live_quicktrack.mat · _live_QuickTrack.csv
+│   │       └── <video>_track_freezing_map.png
+│   └── Fib.PMA_02_TrainD2_SV_Nov16\
+├── TrainD3\ · TrainD4\ · Retr\ · HabD1\ …
+└── <group>_<Day>\og_large_vids\                raw .avi files, moved here after compression
+```
+
+**Rules that matter**
+- The Experiment ID is `Subject_group_Day_Initials_MonDD`, for example `PVFP_01_tms_TrainD1_SV_Nov10`. The group (`sham` or `tms`) is optional. Without one, every mouse is plotted as one group, "All mice".
+- Day names are `HabD1`, `HabD2`, …, `TrainD1`, …, and `Retr`. The Plot tab groups days by these names.
+- Test runs with no data are named `test1`, `test2`, … and go to `<Record to>\test_runs\`.
+
+## Steps
+
+### 1 · Design tab
+- **Presets** set the whole session. Each has an 80-s baseline, 9 × 30-s tones at 4000 Hz, ITIs of 80 to 150 s, and an 80-s hold at the end.
+
+| Preset | Tone sound | Shock | Reward schedule |
+|---|---|---|---|
+| Habituation | off (silent tones still mark the timeline and TTLs) | none | every poke |
+| Training | on | 2 s, in the last 2 s of every tone | variable interval (1 to 99 s, 600-ms pump, 5-s timeout) |
+| Retrieval | on | none | variable interval |
+| Test run | on (36-s rig check) | 2 s in each of 2 tones | every poke |
+
+- **Save as preset** stores your own, including the sound switch. **Save protocol** and **Load protocol** keep an event list.
+- The plot under the presets shows the session with the ITIs at their average, and the table lists every event.
+
+### 2 · Run tab
+- **Record to** is the experiment folder, and **Copy to Box** is where a copy of each session goes (empty = no copy).
+- **Edit ROIs** draws the zones (Platform, Reward, and Port, as rectangles, ovals, or point by point). They carry over to the next session. Then **Confirm ROIs**, which also takes the empty box photo.
+- **QuickTrack setup** sets the tracking (threshold, animal filter, size, tracking area, mask) and calibrates the 7-cm platform edge to pixels per cm.
+- **Launch Experiment** starts it, and **STOP** ends it safely at any time. During the session the tiles under the camera show time and entries per zone, track length, speed, freezing, and shocks avoided.
+
+### 3 · Video jobs (right column, in the background)
+- **Compress** turns the raw `.avi` into a 640-wide `.mp4` with a timeline bar on top and the live tracking boxes under the picture. The raw `.avi` then moves to `og_large_vids\`.
+- **Upload to Box** copies the session to **Copy to Box**. Jobs wait while a session records, and pause when the camera falls behind.
+- **Re-track** (bottom right) runs the tracker again on finished sessions, one worker per session.
+
+### 4 · Plot tab (FCXD_Plot_SVv1)
+- **Open folder** lists the experiment's days, mice, and groups. Nothing is read or calculated until you click **Calculate**.
+- Pick a behavior, tick the days, and pick the bins (each tone, 3 tones, or all tones) and the zone.
+- Rows are Tone ON (during each tone) and Tone OFF (the ITI after it). The time course is on the left and the per-day bars on the right, with each mouse, the mean, and the SEM.
+
+| Section | Behaviors | Zones |
+|---|---|---|
+| Freezing | Freezing (%), Freezing bouts (#, #/min), Bout length (s) | Platform, Reward, or All zones |
+| | Freezing where (%) | Platform or Reward |
+| | Time to first freeze (s) | All zones |
+| Place | Time in zone (%), In zone at tone start (%), Entries (#, #/min), Time to zone (s) | Platform or Reward |
+| Movement | Speed (cm/s), Distance (m) | All zones |
+| Reward | Pokes (#, #/min), Rewards (#, #/min) | All zones (from the reward port's own log) |
+| Shock | Shocks avoided (%) | All zones (always the platform rule) |
+
+- **Habituation** days can pool each silent tone with its ITI ("Silent tones during habituation"), and a **Hab baseline band** shows the habituation mean behind the other days.
+- **Show numbers** gives the table, **Copy numbers** copies every table, **Save figure** writes a vector PDF or a 300-dpi PNG, and **How it's calculated** explains the plots shown in plain words.
+
+## Reward Arduino
+`FCXD_SVv1\reward_sketches\reward_fcxd\reward_fcxd.ino` is the reward Arduino's program. Upload it once with the Arduino IDE. After that the Design tab's **Reward schedule** picks every poke or variable interval for each session, and the reward log goes into the session folder. **Help & pins** (Session panel) shows the wiring.
+
+## Checks
+`FCXD_SVv1\fcxd_selftest.m` is the core's self-test (`fcxd_selftest_v1*.m` are the checks for each version). It runs on simulated hardware. The Plot add-on's checks need test data and are not in this repo.
+
+## Versions
+| App | Version | Installer SHA256 |
+|---|---|---|
+| FCXD_SVv1 | 1.7.4 (2026-11-26) | `79f6369f…a758e7` |
+| FCXD_Plot_SVv1 | 1.0.4 (2026-11-30) | `8d174b07…be66f22` |
+
+What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both apps check each other's version (API 1).
+
+## Credits
+- [Psychtoolbox](http://psychtoolbox.org/) (sound) and the [TDT MATLAB SDK](https://github.com/tdtneuro/TDTMatlabSDK) are separate projects. The small parts the app uses are in `FCXD_SVv1\third_party\`. [ffmpeg](https://ffmpeg.org/) is in the installer only.
+- The Plot tab's behavior definitions follow BK's PMA Lab app and the pma_extractor report in [PMA_Analysis_MATLAB_Scripts](https://github.com/samvaillanc0urt/PMA_Analysis_MATLAB_Scripts).
+
+<!-- TODO before going public: credit BK by name for the PMA Lab behavior definitions, and the authors of the original FCXD_Reward_PMA app. -->
+
+## License
+[MIT](LICENSE) © 2026 Sam Vaillancourt

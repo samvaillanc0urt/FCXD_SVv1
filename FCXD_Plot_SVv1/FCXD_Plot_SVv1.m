@@ -1,0 +1,2035 @@
+classdef FCXD_Plot_SVv1 < handle
+    % FCXD_PLOT_SVV1  The Plot add-on for FCXD_SVv1: behaviour plots from the Run tab's live QuickTrack data.
+    %
+    %   FCXD_Plot_SVv1                      opens on its own, in its own window
+    %   FCXD_Plot_SVv1(root)                same, and opens an experiment folder
+    %   p = FCXD_Plot_SVv1.attach(host, info)   used by FCXD_SVv1 (v1.7.0+): fills the Plot tab's panel
+    %
+    % A separate add-on with its own VERSION, installer and GUID, so it can get new versions on its own and be
+    % shared or left out (Sam, 2026-11-19: "unless you install this feature, you won't have it on FCXD_SVv1").
+    % FCXD_SVv1 finds it with fcxd_find_addon and shows a Plot tab only when it is installed.
+    %
+    % Contract with the core app (API 1):
+    %   info.dataDir    folder to open first (the core's data root / experiment), may be ''
+    %   info.coreVersion   FCXD_SVv1.VERSION
+    %   info.isBusy     @() true while recording (the add-on then computes nothing)
+    %   info.say        @(msg) write a line to the core's log
+    %   p.onShown(), p.onHidden(), p.openRoot(folder), delete(p)
+    %
+    % Status 2026-11-19: engine (+fplot) built and tested on real data; the window is a placeholder until Sam
+    % picks a layout (mock-ups A/B/C in Graphics\Explainers - FCXD Plot). Hand-off:
+    % My Projects\FCXD Pipeline\FCXD_Plot_SVv1\HANDOFF.md (since 2026-11-29 in Materials & Methods\PMA Software\FCXD Pipeline)
+    % Status 2026-11-20: Sam: "All of these versions of the data should be available to plot ... can also select
+    % all and show the plot from image C". One tab holds all three: Day = one day -> A (one zone) or B (Every
+    % zone); Day = All days -> C (one zone) or B across days (Every zone). Drawing: fplot.view_data +
+    % fplot.draw_view. For tests: p.setView('id', 'freezing', 'day', 'All days', 'bins', 'three', 'zone', '*').
+    % Status 2026-11-20 (release 1.0.0): the layout above was then settled with Sam the same day: Calculate only on
+    % click, zones Platform | Reward | All zones (no every-zone grid), groups and colour menus, his epoch icons, a vector
+    % PDF. The rules: FCXD_Plot_SVv1_GUIDE_FOR_CLAUDE.md in this folder.
+    % SV, November 26, 2026: I added
+    % FCXD_Plot_SVv1.0.2: every view calculated since the folder was read is remembered (obj.Views); going back to
+    % its choices shows it again at once, no Calculate (Sam: "i already calculated it so that plot should just
+    % repopulate without having to recalculate"). Reading the folder again, or new sessions, forgets them.
+    % "How it's calculated" opens its own window (Sam's pick A) with fplot.explain's sections for the plots shown.
+    %
+    % SV, November 29, 2026: I added
+    % FCXD_Plot_SVv1.0.3: a day none of whose sessions can be read (Fib.PMA HabD1-3, rig files from the old FCXD app
+    % with no cueframes or NumFrames) is left out of the plots and the note says so, instead of stopping Calculate for
+    % every day. Notes gives each session's reason (fplot.read_session's second output).
+    % The Day menu became a Days panel on the left, above Mice (Sam: "i want the day dropdown menu to be check boxes
+    % to i can select as many or as few as i want to plot"; his pick A of three mock-ups): a box per day and Hab /
+    % Conflict / All / None buttons; Sel.days = the ticked days, Sel.day = their name.
+    % Also (Sam, the same day, "put all the changes on one new release"): the (#/min) items; "Silent tones during
+    % habituation" and the Hab baseline band (Days panel); Y max (Behavior panel); Fib.PMA_1 = Fib.PMA_01; each mouse
+    % its own line style with a key in the Mice panel, a click highlights one (his "combine them" of B and C).
+    % Hand-off since 2026-11-29: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\HANDOFF.md
+    %
+
+    properties (Constant)
+        % SV, November 20, 2026: I changed
+        % VERSION = '1.0.0 (in progress)'
+        % to this:  (the release build; Sam: "Yes, build and release")
+        % SV, November 21, 2026: I changed
+        % VERSION = '1.0.0 (2026-11-20)'
+        % to this (FCXD_Plot_SVv1.0.1: Day groups, Calculate's progress bar + Stop, Sam's version naming):
+        % SV, November 21, 2026: I changed
+        % VERSION = '1.0.1 (in progress)'
+        % to this (the release build; Sam: "Release it"):
+        % SV, November 26, 2026: I changed
+        % VERSION = '1.0.1 (2026-11-21)'
+        % to this (FCXD_Plot_SVv1.0.2: Shocks avoided counted on the Run tab's windows, Retr = tone start + 28-30 s):
+        % SV, November 26, 2026: I changed
+        % VERSION = '1.0.2 (in progress)'
+        % to this (the release build, beside core v1.7.4; Sam: "yes, as soon as you've gone through and updated the
+        % quicktracking"):
+        % SV, November 29, 2026: I changed
+        % VERSION = '1.0.2 (2026-11-26)'
+        % to this (FCXD_Plot_SVv1.0.3: a day with no readable session is left out instead of stopping Calculate; the
+        % Day check boxes Sam asked for, once he picks a mock-up):
+        % SV, November 29, 2026: I changed
+        % VERSION = '1.0.3 (in progress)'
+        % to this (the release build; Sam: "Release + Cajal"):
+        % SV, November 29, 2026: I changed
+        % VERSION = '1.0.3 (2026-11-29)'
+        % to this (not released after all; Sam: "put all the changes on one new release", so 1.0.3 also gets the
+        % silent-tones box, the (#/min) items, the baseline band and Y max):
+        % SV, November 29, 2026: I changed
+        % VERSION = '1.0.3 (in progress)'
+        % to this (the release build with everything; Sam: "Release + Cajal" when all checks pass):
+        % SV, November 30, 2026: I changed
+        % VERSION = '1.0.3 (2026-11-29)'
+        % to this (FCXD_Plot_SVv1.0.4: the zone buttons per behavior, 8 behaviors All zones only, Sam's look A):
+        % SV, November 30, 2026: I changed
+        % VERSION = '1.0.4 (in progress)'
+        % to this (the release build; Sam: "Release + Cajal"):
+        VERSION = '1.0.4 (2026-11-30)'
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        API = 1                     % bump only when the contract above changes; the core checks it
+        GUID = 'b3fe1eac-fed7-4e68-affd-ac3a27337189'    % installer id: never change
+    end
+
+    properties
+        Root = ''                   % experiment folder shown
+        E = []                      % fplot.load_experiment result
+        Info = struct()             % from the core (empty when standalone)
+        % SV, November 20, 2026: I added
+        % SV, November 29, 2026: I changed
+        % Sel = struct('id', 'freezing', 'day', '', 'bins', 'three', 'zone', '', 'showMice', true, ...
+        %     'showTable', false)     % what is shown
+        % to this (+ days, the ticked days of Sam's Days panel; day is now their name: All days, a group, one day,
+        % or the list):
+        % SV, November 29, 2026: I changed
+        % Sel = struct('id', 'freezing', 'day', '', 'days', {{}}, 'bins', 'three', 'zone', '', 'showMice', true, ...
+        %     'showTable', false)     % what is shown
+        % to this (+ silentHab, "Silent tones during habituation", and habBand, the Hab baseline band: both ticked by
+        % default, Sam 2026-11-29):
+        Sel = struct('id', 'freezing', 'day', '', 'days', {{}}, 'bins', 'three', 'zone', '', 'showMice', true, ...
+            'showTable', false, 'silentHab', true, 'habBand', true)     % what is shown
+        %
+        %
+        V = []                      % last fplot.view_data result (what is drawn)
+        %
+        % SV, November 20, 2026: I added (Sam picks each experimental group's colour; kept by group name)
+        GroupColours = []           % containers.Map, group name (lower case) -> palette colour name (loadColours)
+        SettingsDir = fullfile(getenv('USERPROFILE'), 'Documents', 'MATLAB', 'FCXD_Plot_SVv1')   % survives reinstalls
+        IconColour = 'Cajal Brown'  % accent colour of Sam's epoch icons on the rows (a palette name), Sam 2026-11-20
+        %
+        % SV, November 29, 2026: I added (Sam: a "Y max" box, one top for every axis, remembered per behavior)
+        YMax = []                   % containers.Map, behavior id -> Y max (none = automatic); SettingsDir\y_max.json
+        Highlight = ''              % the clicked mouse ('' = none), Sam's "combine them" (B + C), 2026-11-29
+        MouseOrder = {}             % the mice in the Mice panel's order: each one's style (fplot.mouse_style)
+        %
+        % SV, November 30, 2026: I added (a behavior locked to All zones doesn't lose Sam's zone: the next behavior
+        % that allows zones goes back to it; zoneRule)
+        ZonePick = ''               % the zone Sam last clicked ('' = All zones, 'platform', 'reward')
+        ZonePlace = ''              % the last Platform or Reward he clicked (for behaviors that need a zone)
+        %
+    end
+
+    properties (SetAccess = private)
+        Fig = []                    % own window (standalone) or the core's figure
+        Host = []                   % panel the add-on draws into
+        OwnsFigure = false
+        U = struct()                % ui handles
+        % SV, November 20, 2026: I added
+        Cache = []                  % containers.Map of per-tone values (fplot.view_data); emptied when a folder opens
+        % SV, November 26, 2026: I added
+        Views = []                  % containers.Map, viewKey -> every V calculated since the folder was read
+        InfoFig = []                % the "How it's calculated" window (Sam's pick A, 2026-11-26), [] when closed
+        %
+        H = []                      % fplot.draw_view handles
+        TableKeys = zeros(0, 3)     % rows of the "numbers for" menu: [zone row, period, 1 = bins / 2 = per day]
+        Stamp = ''                  % fplot.data_stamp of Root when it was read (new sessions -> read again on show)
+        %
+        % SV, November 21, 2026: I added (Calculate's progress bar and Stop; Sam: "a loading bar so i can see progress,
+        % and ... the step that is happening could appear near the loading bar so if it gets stuck i can see which step")
+        Calculating = false         % true while Calculate runs (other choices wait, Open folder waits, Stop works)
+        StopAsked = false           % Stop clicked (or a recording started): Calculate ends at the next session/panel
+        StopWhy = ''                % '' (Stop clicked) or why it stopped on its own
+        StaleWhileCalc = false      % a mouse box changed while Calculate ran: Calculate stays lit afterwards
+        StepNo = 0                  % the step shown now (1-4) and what it does, e.g. 'Reading TrainD2, Fib.PMA_03'
+        StepWhat = ''
+        ProgressLog = {}            % every step line shown during the last Calculate (for checks and for a stuck run)
+        %
+    end
+
+    properties (Hidden)
+        StopAtStep = 0              % SV, November 21, 2026: checks only: act as if Stop is clicked when this step starts
+    end
+
+    methods (Static)
+        function p = attach(host, info)
+            % Fill the core app's Plot tab panel. info: see the class help.
+            if nargin < 2, info = struct(); end
+            p = FCXD_Plot_SVv1('__attach__', host, info);
+        end
+
+        function [ok, why] = compatible(coreApi)
+            % The core calls this before attach: same API number = compatible.
+            ok = isequal(coreApi, FCXD_Plot_SVv1.API);
+            why = '';
+            if ~ok
+                % SV, November 21, 2026: I changed
+                % why = sprintf(['This Plot add-on (%s) speaks API %d, FCXD_SVv1 speaks API %d. ' ...
+                %     'Install matching versions of both.'], FCXD_Plot_SVv1.VERSION, FCXD_Plot_SVv1.API, coreApi);
+                % to this (Sam's version name):
+                why = sprintf(['This Plot add-on (%s) speaks API %d, FCXD_SVv1 speaks API %d. ' ...
+                    'Install matching versions of both.'], FCXD_Plot_SVv1.versionName(), FCXD_Plot_SVv1.API, coreApi);
+                %
+            end
+        end
+
+        % SV, November 21, 2026: I added
+        function s = versionName()
+            % Sam's version name, the version joined to the app name: FCXD_Plot_SVv1.0.1 (Sam, 2026-11-20:
+            % "FCXD_Plot_SVv1.0.0 this is the version info that should show up in the module")
+            s = ['FCXD_Plot_SVv' strtok(FCXD_Plot_SVv1.VERSION)];
+        end
+
+        function [names, members] = dayGroups(days)
+            % the Day menu's groups (Sam, 2026-11-21: "options for all habituation days and all conflict days
+            % (training & retrieval)"): Hab* days; Train* + Retr* days (not Test or Ext). A group with no day is left out.
+            hab = days(startsWith(lower(days), 'hab'));
+            con = days(startsWith(lower(days), {'train', 'retr'}));
+            names = {'All habituation days', 'All conflict days'};
+            members = {hab, con};
+            keep = ~cellfun(@isempty, members);
+            names = names(keep);
+            members = members(keep);
+        end
+        %
+    end
+
+    methods
+        function obj = FCXD_Plot_SVv1(varargin)
+            here = fileparts(mfilename('fullpath'));
+            if ~contains([path pathsep], [here pathsep]), addpath(here); end
+            if nargin >= 1 && ischar(varargin{1}) && strcmp(varargin{1}, '__attach__')
+                obj.Host = varargin{2};
+                obj.Info = varargin{3};
+                obj.Fig = ancestor(obj.Host, 'figure');
+                obj.OwnsFigure = false;
+            else
+                % SV, November 20, 2026: I changed
+                % obj.Fig = uifigure('Name', ['FCXD_Plot_SVv1 ' FCXD_Plot_SVv1.VERSION], ...
+                %     'Position', [80 80 1360 820]);
+                % to this (room for the plots):
+                % SV, November 21, 2026: I changed
+                % obj.Fig = uifigure('Name', ['FCXD_Plot_SVv1 ' FCXD_Plot_SVv1.VERSION], ...
+                %     'Position', [60 60 1440 900]);
+                % to this (Sam's version name, FCXD_Plot_SVv1.0.1):
+                obj.Fig = uifigure('Name', FCXD_Plot_SVv1.versionName(), 'Position', [60 60 1440 900]);
+                %
+                %
+                obj.Host = uipanel(uigridlayout(obj.Fig, [1 1], 'Padding', 0), 'BorderType', 'none');
+                obj.OwnsFigure = true;
+                obj.Fig.CloseRequestFcn = @(~, ~) delete(obj);
+            end
+            obj.build();
+            obj.buildProgress();                         % SV, November 21, 2026: I added (Calculate's progress line)
+            obj.loadColours();                           % SV, November 20, 2026: I added (Sam's group colours)
+            root = '';
+            if nargin >= 1 && ischar(varargin{1}) && ~strcmp(varargin{1}, '__attach__'), root = varargin{1}; end
+            if isempty(root) && isfield(obj.Info, 'dataDir'), root = obj.Info.dataDir; end
+            if ~isempty(root) && isfolder(root), obj.openRoot(root); end
+        end
+
+        function delete(obj)
+            obj.closeInfo();                             % SV, November 26, 2026: I added (its window goes too)
+            if obj.OwnsFigure && ~isempty(obj.Fig) && isvalid(obj.Fig)
+                obj.Fig.CloseRequestFcn = '';
+                delete(obj.Fig);
+            end
+        end
+
+        function onShown(obj)
+            % the core shows the Plot tab
+            if obj.busy(), obj.status('Recording: Plot waits until the session ends.'); return; end
+            % SV, November 20, 2026: I added (a folder read while recording, or not drawn yet: draw now)
+            if isempty(obj.E) && ~isempty(obj.Root), obj.openRoot(obj.Root); return; end
+            % SV, November 20, 2026: I changed
+            % % (sessions recorded since the folder was read: read it again)
+            % if ~isempty(obj.E) && ~isempty(obj.Root) && ~strcmp(fplot.data_stamp(obj.Root), obj.Stamp)
+            %     obj.openRoot(obj.Root);
+            %     return;
+            % end
+            % to this: only say so; Sam reads it in with Recalculate ("it shouldn't incorperate the data live while
+            % the experiment is happening. but if the plot tab gets open and i hit the recalculate button and it sees
+            % new data from a new day, then yes that should go into it")
+            if ~isempty(obj.E) && ~isempty(obj.Root) && ~strcmp(fplot.data_stamp(obj.Root), obj.Stamp)
+                obj.markStale('New sessions since this folder was read: click Calculate to include them.');
+                % SV, November 26, 2026: I added (the views remembered so far lack them: not shown again)
+                obj.Views = containers.Map();
+                %
+            end
+            %
+            % SV, November 20, 2026: I changed
+            % if ~isempty(obj.E) && ~isempty(obj.E.days) && isempty(obj.V), obj.redraw(); end
+            % to this: nothing is calculated on show (Sam: "i only want it to calculate when i go to that behavior
+            % tab and click 'calculate'")
+            %
+        end
+
+        function onHidden(obj) %#ok<MANU>
+            % the core hides the Plot tab (nothing to stop yet)
+        end
+
+        % SV, November 20, 2026: I changed
+        % function openRoot(obj, root)
+        %     if obj.busy()
+        %         obj.status('Recording: Plot waits until the session ends.');
+        %         return;
+        %     end
+        %     obj.status(sprintf('Reading %s ...', root));
+        %     drawnow;
+        %     obj.E = fplot.load_experiment(root);
+        %     obj.Root = root;
+        %     obj.U.path.Text = root;
+        %     n = cellfun(@numel, obj.E.runs);
+        %     parts = arrayfun(@(i) sprintf('%s %d', obj.E.days{i}, n(i)), 1:numel(n), 'UniformOutput', false);
+        %     obj.status(sprintf('%d days, %d sessions: %s', numel(n), sum(n), strjoin(parts, ' · ')));
+        %     obj.U.notes.Value = [{'Placeholder until Sam picks a layout (mock-ups A, B, C).'; ''}; obj.E.notes];
+        %     obj.say(sprintf('Plot: opened %s (%d sessions)', root, sum(n)));
+        % end
+        % to this (fills the day menu and the mice, then draws):
+        function openRoot(obj, root)
+            if obj.busy()
+                obj.Root = root;                         % read when the tab is shown after the session
+                obj.status('Recording: Plot waits until the session ends.');
+                return;
+            end
+            obj.status(sprintf('Looking in %s ...', root));
+            drawnow;
+            prevRoot = obj.Root;                         % the same folder again (Calculate found new sessions)
+            obj.Stamp = fplot.data_stamp(root);          % before reading: a session saved meanwhile shows as new
+            % only the folder listing: no session file is opened until Calculate (Sam: "protect cpu usage for the
+            % ongoing experiment, so we should be intentional about when we're using cpu")
+            obj.E = fplot.load_experiment(root, [], 'none');
+            obj.Root = root;
+            obj.Cache = containers.Map();
+            obj.Views = containers.Map();                % SV, November 26, 2026: I added
+            obj.V = [];
+            obj.closeInfo(); obj.U.infoBtn.Enable = 'off';   % SV, November 26, 2026: I added (nothing shown yet)
+            obj.U.path.Text = root;
+            n = cellfun(@(L) numel(unique({L([L.live]).mouse})), obj.E.list);
+            parts = arrayfun(@(i) sprintf('%s %d', obj.E.days{i}, n(i)), 1:numel(n), 'UniformOutput', false);
+            obj.status(sprintf('%d days, %d sessions: %s', numel(n), sum(n), strjoin(parts, ' · ')));
+            obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
+            obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+            obj.say(sprintf('Plot: opened %s (%d sessions)', root, sum(n)));
+            obj.fillDays();
+            if ~strcmp(root, prevRoot), obj.Highlight = ''; end   % SV, November 29, 2026: I added (other mice)
+            off = {};                                    % mice unticked before a Recalculate stay unticked
+            if ~isempty(obj.U.mice) && strcmp(root, prevRoot)
+                off = arrayfun(@(c) c.UserData.mouse, obj.U.mice(~[obj.U.mice.Value]), 'UniformOutput', false);
+            end
+            obj.fillMice();
+            for i = 1:numel(obj.U.mice)
+                if any(strcmp(off, obj.U.mice(i).UserData.mouse)), obj.U.mice(i).Value = false; end
+            end
+            if isempty(obj.E.days)
+                delete(obj.U.plotArea.Children);
+                obj.status('No sessions with live QuickTrack data in this folder (it needs Day folders, e.g. TrainD1).');
+                return;
+            end
+            obj.U.calcBtn.Enable = 'on';
+            % SV, November 29, 2026: I changed
+            % obj.hint('Pick a behavior, the day, bins and zone, then click Calculate.');
+            % to this (the Days panel; Sam's Oxford comma):
+            obj.hint('Pick a behavior, the days, bins, and zone, then click Calculate.');
+            %
+            obj.markStale('');
+        end
+        %
+
+        % SV, November 20, 2026: I added the methods below (the layouts Sam asked for on 2026-11-20).
+        function setView(obj, varargin)
+            % Set what is shown: 'id', 'day' ('All days' or a day), 'bins' ('each'/'three'/'all'), 'zone' ('',
+            % 'platform', 'reward', '*' = every zone), 'showMice', 'showTable' (true/false). Moves the controls too.
+            % SV, November 29, 2026: I added: 'day' also takes a group name ('All conflict days') and ticks its days;
+            % 'days' takes the ticked days themselves ({'TrainD1', 'Retr'}, {} = none), as the Days panel does.
+            % SV, November 20, 2026: I changed
+            % obj.syncControls();
+            % obj.redraw();
+            % to this: a change of what is calculated only lights up Calculate; a change of how it looks (each mouse,
+            % the numbers) is drawn at once from the numbers already calculated
+            % SV, November 21, 2026: I added (while Calculate runs, the choices wait: the controls go back to what is
+            % being calculated; Stop first to change them)
+            if obj.Calculating, obj.syncControls(); return; end
+            %
+            % SV, November 29, 2026: I changed
+            % for k = 1:2:numel(varargin), obj.Sel.(varargin{k}) = varargin{k + 1}; end
+            % to this ('day' and 'days' set both the ticked days and their name, Sam's Days panel):
+            for k = 1:2:numel(varargin)
+                if strcmp(varargin{k}, 'day')
+                    [obj.Sel.days, obj.Sel.day] = obj.resolveDay(varargin{k + 1});
+                elseif strcmp(varargin{k}, 'days')
+                    [obj.Sel.days, obj.Sel.day] = obj.resolveDay(cellstr(varargin{k + 1}));
+                else
+                    obj.Sel.(varargin{k}) = varargin{k + 1};
+                end
+            end
+            %
+            % SV, November 30, 2026: I added (the zone Sam picks is kept apart from the zone shown, see ZonePick)
+            kz = find(strcmp(varargin(1:2:end), 'zone'), 1, 'last');
+            if ~isempty(kz)
+                obj.ZonePick = varargin{2 * kz};
+                if any(strcmp(obj.ZonePick, {'platform', 'reward'})), obj.ZonePlace = obj.ZonePick; end
+            end
+            %
+            obj.zoneRule();
+            obj.syncControls();
+            changed = varargin(1:2:end);
+            if all(ismember(changed, {'showMice', 'showTable'}))
+                if ismember('showTable', changed), obj.toggleNumbers(obj.Sel.showTable); end
+                if ismember('showMice', changed) && ~isempty(obj.V), obj.drawOnly(); end
+            % SV, November 29, 2026: I added (no day ticked: nothing to calculate, say so)
+            elseif ~isempty(obj.E) && ~isempty(obj.E.days) && isempty(obj.viewDays())
+                obj.markStale('Tick at least one day.');
+            %
+            else
+                % SV, November 26, 2026: I changed
+                % obj.markStale('');
+                % to this (choices calculated before: that view is shown again, no Calculate):
+                if ~obj.showCalculated(), obj.markStale(''); end
+                %
+            end
+            %
+        end
+
+        % SV, November 21, 2026: I changed
+        % function calculate(obj)
+        %     % Sam's Calculate button: read the days this view needs (once each), calculate this one view, draw it.
+        %     % New sessions in the folder since it was listed are picked up here, never on their own.
+        %     if isempty(obj.E) && isempty(obj.Root), return; end
+        %     if obj.busy(), obj.status('Recording: Plot waits until the session ends.'); return; end
+        %     if ~isempty(obj.Root) && ~strcmp(fplot.data_stamp(obj.Root), obj.Stamp)
+        %         obj.openRoot(obj.Root);                  % list again (choices kept); days are read below
+        %     end
+        %     if isempty(obj.E) || isempty(obj.E.days), return; end
+        %     days = obj.viewDays();
+        %     if isfield(obj.E, 'loaded')
+        %         need = days(~obj.E.loaded(ismember(obj.E.days, days)));
+        %         if ~isempty(need) && ~isempty(obj.Root)
+        %             obj.U.viewNote.Text = sprintf('Reading %s ...', strjoin(need, ', '));
+        %             drawnow;
+        %             Ed = fplot.load_experiment(obj.Root, [], need);
+        %             for k = 1:numel(need)
+        %                 d = find(strcmp(obj.E.days, need{k}), 1);
+        %                 j = find(strcmpi(Ed.days, need{k}), 1);
+        %                 if ~isempty(j), obj.E.runs{d} = Ed.runs{j}; end
+        %                 obj.E.loaded(d) = true;
+        %             end
+        %             obj.E.notes = unique([obj.E.notes; Ed.notes], 'stable');
+        %             obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
+        %             obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+        %         end
+        %     end
+        %     obj.redraw();
+        %     obj.U.calcBtn.FontWeight = 'normal';
+        %     obj.U.calcBtn.BackgroundColor = [0.96 0.96 0.96];
+        % end
+        % to this (a progress bar with the step beside it, and Stop; Sam, 2026-11-21: "when i hit calculate, there
+        % needs to be a loading bar so i can see progress, and ... the step that is happening could appear near the
+        % loading bar so if it gets stuck i can see which step its on"; his picks: the status line, a Stop button):
+        function calculate(obj)
+            % Sam's Calculate button: read the days this view needs (once each), calculate this one view, draw it.
+            % New sessions in the folder since it was listed are picked up here, never on their own.
+            % The progress line shows four steps: 1 look for new sessions, 2 read the sessions, 3 calculate per tone,
+            % 4 draw. Stop (or a recording starting) ends it at the next session or panel; the plots shown stay.
+            if isempty(obj.E) && isempty(obj.Root), return; end
+            if obj.busy(), obj.status('Recording: Plot waits until the session ends.'); return; end
+            if obj.Calculating, return; end
+            % SV, November 29, 2026: I added (no day ticked in the Days panel: nothing is read or calculated)
+            if ~isempty(obj.E) && ~isempty(obj.E.days) && isempty(obj.viewDays())
+                obj.markStale('Tick at least one day.');
+                if isempty(obj.V), obj.hint('Tick at least one day, then click Calculate.'); end
+                return;
+            end
+            %
+            obj.progStart();
+            try
+                obj.progress(1, 0, 'Looking for new sessions in the folder');
+                if ~isempty(obj.Root) && ~strcmp(fplot.data_stamp(obj.Root), obj.Stamp)
+                    obj.progress(1, 0.5, ['New sessions found  ' char(183) '  listing the folder again']);
+                    obj.openRoot(obj.Root);              % list again (choices kept); days are read below
+                end
+                if isempty(obj.E) || isempty(obj.E.days), obj.progEnd(); return; end
+                days = obj.viewDays();
+                need = {};
+                % SV, November 29, 2026: I changed
+                % if isfield(obj.E, 'loaded'), need = days(~obj.E.loaded(ismember(obj.E.days, days))); end
+                % to this (+ the Hab days in the folder when the Hab baseline band is drawn, ticked or not):
+                readDays = days;
+                [~, band] = obj.habEffective(days);
+                if band, readDays = obj.E.days(ismember(obj.E.days, days) | startsWith(lower(obj.E.days), 'hab')); end
+                if isfield(obj.E, 'loaded'), need = readDays(~obj.E.loaded(ismember(obj.E.days, readDays))); end
+                %
+                if ~isempty(need) && ~isempty(obj.Root)
+                    nS = 0;                              % session folders to read, for "19 of 46 folders"
+                    if isfield(obj.E, 'list')
+                        for k = 1:numel(need), nS = nS + numel(obj.E.list{strcmp(obj.E.days, need{k})}); end
+                    end
+                    obj.progress(2, 0, ['Reading ' strjoin(need, ', ')]);
+                    Ed = fplot.load_experiment(obj.Root, @(f, txt) obj.progressRead(f, txt, nS), need);
+                    for k = 1:numel(need)
+                        d = find(strcmp(obj.E.days, need{k}), 1);
+                        j = find(strcmpi(Ed.days, need{k}), 1);
+                        if ~isempty(j), obj.E.runs{d} = Ed.runs{j}; end
+                        obj.E.loaded(d) = true;
+                    end
+                    obj.E.notes = unique([obj.E.notes; Ed.notes], 'stable');
+                    obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
+                    obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+                else
+                    obj.progress(2, 1, 'These days are read already');
+                end
+                obj.redraw(true);                        % steps 3 and 4
+            catch e
+                obj.progEnd();
+                where = sprintf('step %d of 4  %s  %s', obj.StepNo, char(183), obj.StepWhat);
+                old = '';
+                if ~isempty(obj.V), old = ' The plots shown are the old ones.'; end
+                if strcmp(e.identifier, 'fplot:stopped') && isempty(obj.StopWhy)
+                    obj.status(sprintf('Stopped at %s.%s Click Calculate to start again.', where, old));
+                elseif strcmp(e.identifier, 'fplot:stopped')
+                    obj.status(sprintf('Stopped at %s, because %s.%s', where, obj.StopWhy, old));
+                % SV, November 29, 2026: I added (every day chosen has no readable session: say so, not "failed")
+                elseif strcmp(e.identifier, 'fplot:noReadable')
+                    obj.status([e.message old]);
+                    if isempty(obj.V), obj.hint(e.message); end
+                %
+                else
+                    obj.status(sprintf('Calculate failed at %s with "%s".%s', where, e.message, old));
+                    obj.say(sprintf('Plot: Calculate failed at %s: %s', where, e.message));
+                end
+                obj.markStale('');
+                return;
+            end
+            obj.progEnd();
+            % SV, November 29, 2026: I changed
+            % if startsWith(obj.U.status.Text, {'Stopped at', 'Calculate failed'})   % the folder line again
+            % to this (+ "Nothing to plot", fplot:noReadable):
+            if startsWith(obj.U.status.Text, {'Stopped at', 'Calculate failed', 'Nothing to plot'})   % the folder line again
+            %
+                obj.U.status.Text = obj.U.status.UserData;
+            end
+            if obj.StaleWhileCalc                        % a mouse box changed meanwhile: still to calculate
+                % SV, November 26, 2026: I changed
+                % obj.markStale('');
+                % to this (unless those mice were calculated before: that view is shown again)
+                if ~obj.showCalculated(), obj.markStale(''); end
+                %
+            else
+                obj.U.calcBtn.FontWeight = 'normal';
+                obj.U.calcBtn.BackgroundColor = [0.96 0.96 0.96];
+            end
+        end
+        %
+
+        function setIconColour(obj, colourName)
+            % the icons' accent colour (a palette name), kept for next time; redraws, calculates nothing
+            obj.IconColour = colourName;
+            try
+                if ~isfolder(obj.SettingsDir), mkdir(obj.SettingsDir); end
+                fid = fopen(fullfile(obj.SettingsDir, 'icon_colour.txt'), 'w');
+                fprintf(fid, '%s', colourName);
+                fclose(fid);
+            catch e
+                obj.say(sprintf('Plot: icon colour not saved (%s)', e.message));
+            end
+            if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
+                delete(obj.U.colourPop);
+            end
+            obj.styleIconButton();
+            if ~isempty(obj.V), obj.drawOnly(); end
+        end
+
+        function loadColours(obj)
+            % Sam's group colours from SettingsDir\group_colours.json (none yet = the defaults)
+            obj.GroupColours = containers.Map();
+            f = fullfile(obj.SettingsDir, 'group_colours.json');
+            % SV, November 20, 2026: I changed
+            % if ~isfile(f), return; end
+            % to this (the icon colour is read below even without a group colours file):
+            if ~isfile(f), f = ''; end
+            %
+            if ~isempty(f)
+            try
+                s = jsondecode(fileread(f));
+                for k = 1:numel(s), obj.GroupColours(lower(s(k).group)) = s(k).colour; end
+            catch e
+                obj.say(sprintf('Plot: could not read %s (%s); default colours used', f, e.message));
+            end
+            end
+            % SV, November 20, 2026: I added (the icons' accent colour, Cajal Brown unless Sam picked another)
+            fi = fullfile(obj.SettingsDir, 'icon_colour.txt');
+            if isfile(fi)
+                c = strtrim(fileread(fi));
+                if any(strcmp(fplot.palette(), c)), obj.IconColour = c; end
+            end
+            if isfield(obj.U, 'iconBtn'), obj.styleIconButton(); end
+            %
+            % SV, November 29, 2026: I added (Sam's Y max per behavior, kept like the colours)
+            obj.YMax = containers.Map();
+            fy = fullfile(obj.SettingsDir, 'y_max.json');
+            if isfile(fy)
+                try
+                    s = jsondecode(fileread(fy));
+                    for fn = fieldnames(s)'
+                        v = s.(fn{1});
+                        if isnumeric(v) && isscalar(v) && v > 0, obj.YMax(fn{1}) = double(v); end
+                    end
+                catch e
+                    obj.say(sprintf('Plot: could not read %s (%s); Y max automatic', fy, e.message));
+                end
+            end
+            if isfield(obj.U, 'yMax'), obj.syncYMax(); end
+            %
+        end
+
+        % SV, November 29, 2026: I added (Sam's Y max box: "for pokes # there is one crazy outlier, can we account
+        % for this and set max on y axis to 50?"; his picks: in the Behavior panel, one top for every axis,
+        % remembered per behavior, empty = automatic. The view only: nothing is recalculated)
+        function setYMax(obj, value)
+            % value: a number above 0, or '' / [] for automatic; for the behavior shown, kept for next time
+            if ischar(value) || isstring(value)
+                txt = strtrim(char(value));
+                if isempty(txt), value = []; else, value = str2double(txt); end
+            end
+            if ~isempty(value) && ~(isscalar(value) && isfinite(value) && value > 0)
+                obj.U.viewNote.Text = 'Y max must be a number above 0, or empty for automatic.';
+                obj.syncYMax();
+                return;
+            end
+            if isempty(obj.YMax), obj.YMax = containers.Map(); end
+            id = obj.Sel.id;
+            if isempty(value)
+                if isKey(obj.YMax, id), remove(obj.YMax, id); end
+            else
+                obj.YMax(id) = double(value);
+            end
+            try
+                if ~isfolder(obj.SettingsDir), mkdir(obj.SettingsDir); end
+                s = struct();
+                for k = keys(obj.YMax), s.(k{1}) = obj.YMax(k{1}); end
+                fid = fopen(fullfile(obj.SettingsDir, 'y_max.json'), 'w');
+                fprintf(fid, '%s', jsonencode(s));
+                fclose(fid);
+            catch e
+                obj.say(sprintf('Plot: Y max not saved (%s)', e.message));
+            end
+            obj.syncYMax();
+            if ~isempty(obj.V) && strcmp(obj.V.item.id, id), obj.drawOnly(); end
+        end
+
+        % SV, November 29, 2026: I added (Sam's "combine them" of B and C: each mouse its own style with a key in the
+        % Mice panel; a click on a mouse, its name there or its line, highlights it; again or the background clears)
+        function toggleHighlight(obj, mouse)
+            % '' clears; the mouse highlighted already clears too
+            if isempty(mouse) || strcmp(obj.Highlight, mouse), obj.Highlight = ''; else, obj.Highlight = mouse; end
+            obj.styleMouseKeys();
+            if ~isempty(obj.V), obj.drawOnly(); end
+        end
+
+        function op = drawOpts(obj)
+            % what fplot.draw_view needs besides V: each mouse's place in the Mice panel, the highlight, the clicks
+            op = struct('styleIdx', [], 'highlight', obj.Highlight, 'onMouse', @(m) obj.deferHighlight(m));
+            if ~isempty(obj.V)
+                op.styleIdx = cellfun(@(m) max([0, find(strcmp(obj.MouseOrder, m), 1)]), obj.V.mice);
+            end
+        end
+
+        function deferHighlight(obj, mouse)
+            % a click on a plotted line: redraw just after the click (the line itself is redrawn)
+            t = timer('StartDelay', 0.05, 'TimerFcn', @(~, ~) obj.toggleHighlight(mouse), 'StopFcn', @(s, ~) delete(s));
+            start(t);
+        end
+
+        function styleMouseKeys(obj)
+            % the Mice panel key: the highlighted mouse's row in bold on light orange
+            if ~isfield(obj.U, 'mouseKeys'), return; end
+            for i = 1:numel(obj.U.mouseKeys)
+                b = obj.U.mouseKeys(i);
+                if ~isvalid(b), continue; end
+                on = ~isempty(obj.Highlight) && strcmp(b.UserData.mouse, obj.Highlight);
+                if on
+                    b.BackgroundColor = [0.99 0.90 0.78]; b.FontWeight = 'bold'; b.FontColor = [0.827 0.329 0];
+                else
+                    b.BackgroundColor = [0.94 0.94 0.94]; b.FontWeight = 'normal'; b.FontColor = [0 0 0];
+                end
+            end
+        end
+        %
+
+        function v = yMaxFor(obj, id)
+            % the Y max kept for a behavior ([] = automatic)
+            v = [];
+            if ~isempty(obj.YMax) && isKey(obj.YMax, id), v = obj.YMax(id); end
+        end
+
+        function syncYMax(obj)
+            % the box shows the behavior's Y max (empty = automatic)
+            v = obj.yMaxFor(obj.Sel.id);
+            if isempty(v), obj.U.yMax.Value = ''; else, obj.U.yMax.Value = num2str(v); end
+        end
+        %
+
+        function setGroupColour(obj, group, colourName)
+            % one experimental group's colour (a palette name), kept for every experiment; redraws
+            obj.GroupColours(lower(group)) = colourName;
+            obj.saveColours();
+            if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
+                delete(obj.U.colourPop);
+            end
+            [pn, prgb] = fplot.palette();
+            c = prgb(strcmp(pn, colourName), :);
+            if isempty(c), return; end
+            b = findobj(obj.U.miceGrid, 'Type', 'uibutton');
+            for k = 1:numel(b)
+                if strcmpi(b(k).UserData, group)
+                    b(k).Text = [colourName ' ' char(9662)];
+                    b(k).BackgroundColor = c; b(k).FontColor = textOn(c);
+                end
+            end
+            for k = 1:numel(obj.U.groupBoxes)
+                if strcmpi(obj.U.groupBoxes(k).UserData, group), obj.U.groupBoxes(k).FontColor = c; end
+            end
+            % SV, November 20, 2026: I changed
+            % obj.redraw();
+            % to this: only the colours change, so the plots shown are redrawn, nothing is calculated
+            if ~isempty(obj.V)
+                [~, obj.V.colours] = fplot.group_style(obj.V.groups, obj.GroupColours);
+                obj.drawOnly();
+            end
+            %
+        end
+
+        function openColourMenu(obj, group)
+            % open a group's colour menu (as clicking its button does); for mock-ups. '__icons__' = the icon colour menu
+            if strcmp(group, '__icons__'), obj.colourMenu(obj.U.iconBtn); return; end
+            b = findobj(obj.U.miceGrid, 'Type', 'uibutton');
+            k = find(arrayfun(@(x) strcmpi(x.UserData, group), b), 1);
+            if ~isempty(k), obj.colourMenu(b(k)); end
+        end
+
+        function useExperiment(obj, E)
+            % show an experiment read elsewhere (fplot.load_experiment result), e.g. for mock-ups
+            obj.E = E;
+            obj.Highlight = '';                          % SV, November 29, 2026: I added (other mice)
+            obj.Cache = containers.Map();
+            obj.Views = containers.Map();                % SV, November 26, 2026: I added
+            obj.V = [];
+            obj.closeInfo(); obj.U.infoBtn.Enable = 'off';   % SV, November 26, 2026: I added (nothing shown yet)
+            n = cellfun(@numel, E.runs);
+            obj.status(sprintf('%d days, %d sessions (%s)', numel(n), sum(n), E.root));
+            obj.fillDays();
+            obj.fillMice();
+            % SV, November 20, 2026: I changed
+            % if ~isempty(E.days), obj.redraw(); end
+            % to this: nothing is calculated until Calculate
+            obj.U.calcBtn.Enable = onOff(~isempty(E.days));
+            % SV, November 29, 2026: I changed
+            % obj.hint('Pick a behavior, the day, bins and zone, then click Calculate.');
+            % to this (the Days panel; Sam's Oxford comma):
+            obj.hint('Pick a behavior, the days, bins, and zone, then click Calculate.');
+            %
+            obj.markStale('');
+            %
+        end
+
+        % SV, November 21, 2026: I changed
+        % function redraw(obj)
+        % to this (Calculate passes true: steps 3 and 4 on the progress line, Stop between panels):
+        function redraw(obj, withProgress)
+            if nargin < 2, withProgress = false; end
+        %
+            if isempty(obj.E) || isempty(obj.E.days), return; end
+            if obj.busy(), obj.status('Recording: Plot waits until the session ends.'); return; end
+            obj.zoneRule();
+            obj.syncControls();
+            days = obj.viewDays();
+            o = struct('id', obj.Sel.id, 'days', {days}, 'zone', obj.Sel.zone, 'bins', obj.Sel.bins, ...
+                'mice', {obj.checkedMice()}, 'cache', obj.Cache, 'groupColours', obj.GroupColours);
+            [o.silentHab, o.habBand] = obj.habEffective(days);     % SV, November 29, 2026: I added
+            key = obj.viewKey(days, o.mice);             % SV, November 26, 2026: I added (the choices now, see Views)
+            if withProgress, o.progressFcn = @(f, what) obj.progress(3, f, what); end   % SV, November 21, 2026: I added
+            obj.U.viewNote.Text = 'Calculating...';
+            drawnow limitrate;
+            % SV, November 21, 2026: I changed
+            % obj.V = fplot.view_data(obj.E, o);
+            % to this (the new numbers replace the old ones only when all are there, so a Stop keeps the old plots;
+            % + the Day menu's name for several days, the numbers' title):
+            vw = fplot.view_data(obj.E, o);
+            if withProgress, obj.progress(4, 0, 'Drawing the plots'); end
+            if numel(vw.days) > 1
+                vw.dayLabel = obj.Sel.day;
+                if isempty(vw.dayLabel), vw.dayLabel = 'All days'; end
+            end
+            obj.V = vw;
+            %
+            % SV, November 26, 2026: I added (remembered: these choices again show it with no Calculate)
+            if isempty(obj.Views), obj.Views = containers.Map(); end
+            obj.Views(key) = vw;
+            %
+            obj.drawOnly();
+        end
+
+        function drawOnly(obj)
+            % draw obj.V (already calculated): plots, day names, the numbers
+            obj.V.iconColour = obj.IconColour;           % SV, November 20, 2026: I added (the icons' accent colour)
+            obj.V.yCap = obj.yMaxFor(obj.V.item.id);     % SV, November 29, 2026: I added (Sam's Y max, view only)
+            obj.H = [];                                  % no relabel of the old plots while the layout moves
+            obj.placeTable();                            % first: the plots' final size sets the day names
+            % SV, November 29, 2026: I changed
+            % obj.H = fplot.draw_view(obj.U.plotArea, obj.V, obj.Sel.showMice);
+            % to this (+ each mouse's own style, the highlighted mouse and clicks on the lines):
+            obj.H = fplot.draw_view(obj.U.plotArea, obj.V, obj.Sel.showMice, 'screen', obj.drawOpts());
+            %
+            % the window can still be settling its layout on the first draw: place the day names once more
+            t = timer('StartDelay', 0.5, 'TimerFcn', @(~, ~) obj.relabel(), 'StopFcn', @(s, ~) delete(s));
+            start(t);
+            obj.U.viewNote.Text = obj.V.note;
+            obj.U.viewNote.Tooltip = obj.V.note;         % SV, November 29, 2026: I added (a long note is cut off)
+            obj.fillTableMenu();
+            if obj.Sel.showTable, obj.fillTable(); end
+            obj.U.saveBtn.Enable = 'on';
+            obj.U.copyBtn.Enable = 'on';
+            % SV, November 26, 2026: I added (the info always describes the plots shown)
+            obj.U.infoBtn.Enable = 'on';
+            if ~isempty(obj.InfoFig) && isvalid(obj.InfoFig), obj.fillInfo(); end
+            %
+        end
+
+        % SV, November 26, 2026: I added (Sam: "there needs to be another button that opens an info tab on how that
+        % data was calculated ... 1 explaining what freezing % means and how it is calculated, 1 explaining how the 3
+        % tone bins are found and used for the calculations, and 1 explaining how all zones in calculated"; his pick
+        % of the three mock-ups: A, its own window)
+        function showInfo(obj)
+            % open (or bring forward) the window saying how the plots shown were calculated (fplot.explain); while
+            % it is open it follows the plots: a new Calculate or a view shown again rewrites it
+            if isempty(obj.V), return; end
+            if isempty(obj.InfoFig) || ~isvalid(obj.InfoFig)
+                fp = obj.Fig.Position;
+                w = 640; h = min(840, max(480, fp(4) - 80));
+                obj.InfoFig = uifigure('Name', 'How these plots were calculated', 'Color', 'w', ...
+                    'Position', [fp(1) + max(0, fp(3) - w - 30), fp(2) + max(0, fp(4) - h - 110), w, h]);
+                obj.fillInfo();
+                obj.InfoFig.AutoResizeChildren = 'off';  % else MATLAB skips SizeChangedFcn
+                obj.InfoFig.SizeChangedFcn = @(~, ~) obj.fillInfo();     % a wider or narrower window re-wraps
+            else
+                obj.fillInfo();
+            end
+            try figure(obj.InfoFig); catch, end         % to the front
+        end
+        %
+
+        function txt = copyAll(obj, toClipboard)
+            % every table of the view, one block each (Copy numbers)
+            if nargin < 2, toClipboard = true; end
+            txt = '';
+            for k = 1:size(obj.TableKeys, 1)
+                txt = [txt, obj.tableText(k), newline]; %#ok<AGROW>
+            end
+            if toClipboard && ~isempty(txt), clipboard('copy', txt); end
+        end
+
+        % SV, November 20, 2026: I changed
+        % function saveFigure(obj, file)
+        %     % the plots exactly as shown, row names included, as a PNG (the window picture, cut to the plots).
+        %     % R2020b's exportgraphics drops the row names (they are labels, not axes text) and fails on this panel.
+        %     tmp = [tempname '.png'];
+        %     exportapp(obj.Fig, tmp);
+        %     img = imread(tmp);
+        %     delete(tmp);
+        %     fp = obj.Fig.Position;
+        %     pp = getpixelposition(obj.U.plotArea, true);
+        %     s = size(img, 2) / fp(3);                    % screen scaling (e.g. 1.5 on a 150% display)
+        %     r = max(1, round((fp(4) - pp(2) - pp(4)) * s) + 1):min(size(img, 1), round((fp(4) - pp(2)) * s));
+        %     c = max(1, round(pp(1) * s) + 1):min(size(img, 2), round((pp(1) + pp(3)) * s));
+        %     imwrite(img(r, c, :), file);
+        %     obj.say(sprintf('Plot: saved %s', file));
+        % end
+        % to this (Sam: "maybe a PDF instead. it needs to be a vectorized file that i can send to my professors and
+        % the assets can adjusted in illustrator"):
+        function saveFigure(obj, file)
+            % the plots shown, redrawn on a hidden 11 x 8.5 in page (landscape) and printed: .pdf = vector (lines and
+            % text stay editable in Illustrator), .png = 300 dpi. The page size is pinned (PaperPosition), the way
+            % pma_extractor_SVv12 makes its report pages, so print does not crop or squash it.
+            if isempty(obj.V), return; end
+            pg = [11 8.5];
+            f = figure('Visible', 'off', 'Color', 'w', 'Units', 'pixels', 'Position', [40 40 pg * 96], ...
+                'PaperUnits', 'inches', 'PaperSize', pg, 'PaperPositionMode', 'manual', 'PaperPosition', [0 0 pg]);
+            cl = onCleanup(@() close(f));
+            if exist('theme', 'file') == 2, try theme(f, 'light'); catch, end, end   % R2025a+ dark theme
+            % SV, November 29, 2026: I changed
+            % fplot.draw_view(f, obj.V, obj.Sel.showMice, 'print');
+            % to this (each mouse's own style and the highlighted mouse on the page too; no clicks there):
+            op = obj.drawOpts();
+            op.onMouse = [];
+            fplot.draw_view(f, obj.V, obj.Sel.showMice, 'print', op);
+            %
+            [~, ~, ext] = fileparts(file);
+            if strcmpi(ext, '.png')
+                print(f, file, '-dpng', '-r300');
+            else
+                print(f, file, '-dpdf', '-painters');
+            end
+            obj.say(sprintf('Plot: saved %s', file));
+        end
+        %
+        %
+    end
+
+    methods (Access = private)
+        % SV, November 20, 2026: I changed
+        % function build(obj)
+        %     g = uigridlayout(obj.Host, [3 1]);
+        %     g.RowHeight = {30, 22, '1x'};
+        %     g.Padding = [8 8 8 8];
+        %     top = uigridlayout(g, [1 3], 'Padding', 0);
+        %     top.ColumnWidth = {110, '1x', 230};
+        %     uibutton(top, 'Text', 'Open folder...', 'ButtonPushedFcn', @(~, ~) obj.pickRoot());
+        %     obj.U.path = uilabel(top, 'Text', '', 'FontColor', [0.42 0.45 0.50]);
+        %     uilabel(top, 'Text', ['Plot add-on ' FCXD_Plot_SVv1.VERSION], 'HorizontalAlignment', 'right', ...
+        %         'FontColor', [0.42 0.45 0.50]);
+        %     obj.U.status = uilabel(g, 'Text', 'Open an experiment folder.');
+        %     obj.U.notes = uitextarea(g, 'Editable', 'off', 'Value', {''});
+        % end
+        % to this (the layout of mock-ups A, B and C in one tab):
+        function build(obj)
+            muted = [0.42 0.45 0.50];
+            g = uigridlayout(obj.Host, [3 1]);
+            g.RowHeight = {30, 18, '1x'};
+            g.Padding = [8 8 8 8];
+            g.RowSpacing = 6;
+            % SV, November 29, 2026: I changed
+            % top = uigridlayout(g, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
+            % top.ColumnWidth = {110, '1x', 30, 120, 86, 110, 110, 170};
+            % to this (the Day menu leaves the top bar for the Days panel on the left, Sam's pick A):
+            top = uigridlayout(g, [1 6], 'Padding', 0, 'ColumnSpacing', 8);
+            top.ColumnWidth = {110, '1x', 86, 110, 110, 170};
+            %
+            uibutton(top, 'Text', 'Open folder...', 'ButtonPushedFcn', @(~, ~) obj.pickRoot());
+            obj.U.path = uilabel(top, 'Text', '', 'FontColor', muted);
+            % SV, November 29, 2026: I changed
+            % uilabel(top, 'Text', 'Day', 'FontWeight', 'bold', 'HorizontalAlignment', 'right');
+            % obj.U.day = uidropdown(top, 'Items', {'(no folder)'}, 'Enable', 'off', ...
+            %     'ValueChangedFcn', @(s, ~) obj.setView('day', s.Value));
+            % to this (Sam, 2026-11-29: "i want the day dropdown menu to be check boxes to i can select as many or
+            % as few as i want to plot"; his pick of the mock-ups: A, a Days panel on the left; built in fillDays):
+            obj.U.dayBoxes = gobjects(0);
+            obj.U.dayQuick = gobjects(0);
+            %
+            obj.U.notesBtn = uibutton(top, 'Text', 'Notes', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) obj.showNotes());
+            obj.U.saveBtn = uibutton(top, 'Text', 'Save figure...', 'Enable', 'off', ...
+                'ButtonPushedFcn', @(~, ~) obj.pickSave());
+            obj.U.copyBtn = uibutton(top, 'Text', 'Copy numbers', 'Enable', 'off', ...
+                'ButtonPushedFcn', @(~, ~) obj.copyAll(true));
+            % SV, November 21, 2026: I changed
+            % uilabel(top, 'Text', ['Plot add-on ' FCXD_Plot_SVv1.VERSION], 'HorizontalAlignment', 'right', ...
+            %     'FontColor', muted);
+            % to this (Sam's version name, FCXD_Plot_SVv1.0.1):
+            uilabel(top, 'Text', FCXD_Plot_SVv1.versionName(), 'HorizontalAlignment', 'right', 'FontColor', muted);
+            %
+            obj.U.status = uilabel(g, 'Text', 'Open an experiment folder.', 'FontColor', muted);
+
+            body = uigridlayout(g, [1 2], 'Padding', 0, 'ColumnSpacing', 8);
+            body.ColumnWidth = {220, '1x'};
+            % SV, November 29, 2026: I changed
+            % left = uigridlayout(body, [2 1], 'Padding', 0, 'RowSpacing', 8);
+            % left.RowHeight = {'1x', 230};
+            % to this (+ the Days panel between Behavior and Mice; fillDays sets its height):
+            left = uigridlayout(body, [3 1], 'Padding', 0, 'RowSpacing', 8);
+            left.RowHeight = {'1x', 82, 230};
+            obj.U.left = left;
+            %
+            bp = uipanel(left, 'Title', 'Behavior', 'FontWeight', 'bold');
+            % SV, November 20, 2026: I changed
+            % bg = uigridlayout(bp, [2 1], 'Padding', [4 4 4 4], 'RowSpacing', 2);
+            % bg.RowHeight = {'1x', 16};
+            % to this (+ a row for the icon colour menu, the same kind of menu as the group colours):
+            % SV, November 29, 2026: I changed
+            % bg = uigridlayout(bp, [3 1], 'Padding', [4 4 4 4], 'RowSpacing', 2);
+            % bg.RowHeight = {'1x', 24, 16};
+            % to this (+ a row for Sam's Y max, under Icon colour: his pick A):
+            bg = uigridlayout(bp, [4 1], 'Padding', [4 4 4 4], 'RowSpacing', 2);
+            bg.RowHeight = {'1x', 24, 24, 16};
+            %
+            %
+            obj.U.tree = uitree(bg, 'SelectionChangedFcn', @(~, ev) obj.onBehaviour(ev.SelectedNodes));
+            L = fplot.metric_list();
+            secs = unique({L.section}, 'stable');
+            for s = 1:numel(secs)
+                sn = uitreenode(obj.U.tree, 'Text', secs{s});
+                for k = find(strcmp({L.section}, secs{s}))
+                    uitreenode(sn, 'Text', sprintf('%s  (%s)', L(k).name, L(k).unit), 'NodeData', L(k).id);
+                end
+            end
+            expand(obj.U.tree);
+            % SV, November 20, 2026: I added (Sam: "change the accent color of the graphics from cajal brown to any of
+            % the palette colors"; the menu "should mirror the one we already have", i.e. the group colour menu)
+            ig = uigridlayout(bg, [1 2], 'Padding', 0, 'ColumnSpacing', 6);
+            ig.ColumnWidth = {'fit', '1x'};
+            uilabel(ig, 'Text', 'Icon colour', 'FontWeight', 'bold');
+            obj.U.iconBtn = uibutton(ig, 'Text', '', 'FontSize', 11, 'ButtonPushedFcn', @(s, ~) obj.colourMenu(s));
+            obj.U.iconBtn.UserData = '__icons__';
+            obj.styleIconButton();
+            %
+            % SV, November 29, 2026: I added (Sam's Y max, his pick A of the mock-ups: under Icon colour)
+            yg = uigridlayout(bg, [1 3], 'Padding', 0, 'ColumnSpacing', 6);
+            yg.ColumnWidth = {'fit', 50, '1x'};
+            uilabel(yg, 'Text', 'Y max', 'FontWeight', 'bold');
+            obj.U.yMax = uieditfield(yg, 'text', 'Value', '', 'HorizontalAlignment', 'right', ...
+                'Tooltip', ['Top of every y axis for this behavior, kept for next time. Points above it show as a ' ...
+                'triangle with their value. Empty = automatic'], 'ValueChangedFcn', @(s, ~) obj.setYMax(s.Value));
+            uilabel(yg, 'Text', 'empty = automatic', 'FontSize', 10, 'FontAngle', 'italic', 'FontColor', muted);
+            %
+            uilabel(bg, 'Text', 'BK''s script + your report (to confirm)', 'FontSize', 10, 'FontAngle', 'italic', ...
+                'FontColor', muted);
+            % SV, November 29, 2026: I added (Sam's Days panel, pick A: quick buttons, then a box per day)
+            dp = uipanel(left, 'Title', 'Days', 'FontWeight', 'bold');
+            obj.U.daysGrid = uigridlayout(dp, [2 2], 'Padding', [4 4 4 4], 'RowSpacing', 2, 'ColumnSpacing', 6);
+            %
+            mp = uipanel(left, 'Title', 'Mice', 'FontWeight', 'bold');
+            obj.U.miceGrid = uigridlayout(mp, [1 2], 'Padding', [4 4 4 4], 'RowSpacing', 2, 'ColumnSpacing', 6);
+            try obj.U.miceGrid.Scrollable = 'on'; catch, end
+            obj.U.mice = gobjects(0);
+
+            right = uigridlayout(body, [3 2], 'Padding', 0, 'RowSpacing', 6, 'ColumnSpacing', 8);
+            right.RowHeight = {30, '1x', 0};             % numbers hidden until asked for (Sam, 2026-11-20)
+            right.ColumnWidth = {'1x', 0};
+            obj.U.right = right;
+            % SV, November 26, 2026: I changed
+            % ctl = uigridlayout(right, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
+            % ctl.Layout.Row = 1; ctl.Layout.Column = [1 2];
+            % ctl.ColumnWidth = {96, 34, 246, 40, 260, 130, 130, '1x'};     % zone: 3 buttons since 2026-11-20
+            % to this (+ the "How it's calculated" button after Show numbers, Sam's pick A):
+            ctl = uigridlayout(right, [1 9], 'Padding', 0, 'ColumnSpacing', 8);
+            ctl.Layout.Row = 1; ctl.Layout.Column = [1 2];
+            ctl.ColumnWidth = {96, 34, 246, 40, 260, 130, 130, 160, '1x'};
+            %
+            % Sam, 2026-11-20: "i only want it to calculate when i go to that behavior tab and click 'calculate'"
+            % (also reads new days: never on its own, never while recording)
+            obj.U.calcBtn = uibutton(ctl, 'Text', 'Calculate', 'Enable', 'off', 'FontWeight', 'bold', ...
+                'Tooltip', 'Read the days this plot needs (new sessions too) and calculate this plot only', ...
+                'ButtonPushedFcn', @(~, ~) obj.calculate());
+            uilabel(ctl, 'Text', 'Bins', 'FontWeight', 'bold');
+            obj.U.bins = segmented(ctl, {'Each tone', '3 tones', 'All tones'}, {'each', 'three', 'all'}, 80, ...
+                @(v) obj.setView('bins', v));
+            uilabel(ctl, 'Text', 'Zone', 'FontWeight', 'bold');
+            % SV, November 20, 2026: I changed
+            % obj.U.zone = segmented(ctl, {'Whole box', 'Platform', 'Reward', 'Every zone'}, ...
+            %     {'', 'platform', 'reward', '*'}, 84, @(v) obj.setView('zone', v));
+            % to this (Sam: "for zone, the buttons should be platform, reward, all zones"; "All zones" = the whole box;
+            % the every-zone grid is no longer offered, its code stays in fplot.view_data / draw_view):
+            obj.U.zone = segmented(ctl, {'Platform', 'Reward', 'All zones'}, ...
+                {'platform', 'reward', ''}, 84, @(v) obj.setView('zone', v));
+            %
+            obj.U.showMice = uicheckbox(ctl, 'Text', 'Show each mouse', 'Value', true, ...
+                'ValueChangedFcn', @(s, ~) obj.setView('showMice', s.Value));
+            % Sam, 2026-11-20: "The raw data table doesn't need to show up automatically ... a button that drops it down"
+            obj.U.numbersBtn = uibutton(ctl, 'state', 'Text', ['Show numbers ' char(9662)], 'Value', false, ...
+                'ValueChangedFcn', @(s, ~) obj.toggleNumbers(s.Value));
+            % SV, November 26, 2026: I added (Sam: "another button that opens an info tab on how that data was
+            % calculated"; his pick of the mock-ups: A, its own window)
+            obj.U.infoBtn = uibutton(ctl, 'Text', ['How it''s calculated ' char(8599)], 'Enable', 'off', ...
+                'Tooltip', 'How the plots shown were calculated: the behavior, the bins and the zone', ...
+                'ButtonPushedFcn', @(~, ~) obj.showInfo());
+            %
+            obj.U.viewNote = uilabel(ctl, 'Text', '', 'FontAngle', 'italic', 'FontColor', muted);
+            try obj.U.viewNote.WordWrap = 'on'; catch, end   % SV, November 29, 2026: I added (two lines fit the row)
+            obj.U.plotArea = uipanel(right, 'BorderType', 'none');
+            obj.U.plotArea.Layout.Row = 2; obj.U.plotArea.Layout.Column = [1 2];
+            obj.U.tablePanel = uipanel(right);
+            obj.U.tablePanel.Layout.Row = 3; obj.U.tablePanel.Layout.Column = [1 2];
+            tg = uigridlayout(obj.U.tablePanel, [3 3], 'Padding', [6 4 6 4], 'RowSpacing', 4, 'ColumnSpacing', 6);
+            tg.RowHeight = {24, 18, '1x'};
+            tg.ColumnWidth = {270, 64, '1x'};
+            obj.U.tableWhich = uidropdown(tg, 'Items', {' '}, 'ValueChangedFcn', @(~, ~) obj.fillTable());
+            uibutton(tg, 'Text', 'Copy', 'ButtonPushedFcn', @(~, ~) obj.copyTable());
+            obj.U.tableTitle = uilabel(tg, 'Text', '', 'FontWeight', 'bold');
+            obj.U.tableTitle.Layout.Row = 2; obj.U.tableTitle.Layout.Column = [1 3];
+            obj.U.table = uitable(tg, 'RowName', {}, 'FontSize', 11);
+            obj.U.table.Layout.Row = 3; obj.U.table.Layout.Column = [1 3];
+            % day names and bolts are placed in pixels: place them again when the plots change size
+            obj.U.plotArea.AutoResizeChildren = 'off';
+            obj.U.plotArea.SizeChangedFcn = @(~, ~) obj.relabel();
+            obj.syncControls();
+        end
+        %
+
+        function pickRoot(obj)
+            start = obj.Root;
+            if isempty(start), start = pwd; end
+            if obj.Calculating, return; end              % SV, November 21, 2026: I added (Stop Calculate first)
+            d = uigetdir(start, 'Experiment folder (holds the Day folders)');
+            if ischar(d), obj.openRoot(d); end
+        end
+
+        function tf = busy(obj)
+            tf = isfield(obj.Info, 'isBusy') && isa(obj.Info.isBusy, 'function_handle') && obj.Info.isBusy();
+        end
+
+        function status(obj, msg)
+            if isfield(obj.U, 'status') && isvalid(obj.U.status), obj.U.status.Text = msg; end
+        end
+
+        function say(obj, msg)
+            if isfield(obj.Info, 'say') && isa(obj.Info.say, 'function_handle'), obj.Info.say(msg); end
+        end
+
+        % SV, November 20, 2026: I added the methods below.
+        % SV, November 29, 2026: I changed
+        % function fillDays(obj)
+        %     d = obj.E.days;
+        %     if isempty(d)
+        %         obj.U.day.Items = {'(no days)'}; obj.U.day.Enable = 'off';
+        %         return;
+        %     end
+        %     % SV, November 21, 2026: I changed
+        %     % if numel(d) > 1, items = [d, {'All days'}]; else, items = d; end
+        %     % to this (+ the day groups after the single days, All days last; Sam picked these names):
+        %     items = d;
+        %     if numel(d) > 1, items = [d, FCXD_Plot_SVv1.dayGroups(d), {'All days'}]; end
+        %     %
+        %     obj.U.day.Items = items;
+        %     obj.U.day.Enable = 'on';
+        %     if ~any(strcmp(items, obj.Sel.day)), obj.Sel.day = items{end}; end    % All days first (layout C)
+        %     obj.U.day.Value = obj.Sel.day;
+        % end
+        % to this (Sam, 2026-11-29: "i want the day dropdown menu to be check boxes to i can select as many or as few
+        % as i want to plot"; his pick A: a Days panel on the left. Hab / Conflict / All / None tick the old menu's
+        % groups. Every day is ticked when a folder opens, as All days was; the same folder again keeps the ticks):
+        function fillDays(obj)
+            d = {};
+            if ~isempty(obj.E), d = obj.E.days; end
+            % the ticks: a name (All days, a group, one day) is worked out again for these days; a list keeps the days
+            % still there (none left = All days)
+            [gn, ~] = FCXD_Plot_SVv1.dayGroups(d);
+            if isempty(obj.Sel.day) || strcmp(obj.Sel.day, 'All days') || isempty(d)
+                [obj.Sel.days, obj.Sel.day] = obj.resolveDay('All days');
+            elseif any(strcmp([gn, d], obj.Sel.day))
+                [obj.Sel.days, obj.Sel.day] = obj.resolveDay(obj.Sel.day);
+            else
+                [obj.Sel.days, obj.Sel.day] = obj.resolveDay(obj.Sel.days);
+                if isempty(obj.Sel.days), [obj.Sel.days, obj.Sel.day] = obj.resolveDay('All days'); end
+            end
+            % two columns: habituation days | the others (no habituation days: the days in order, top to bottom)
+            hab = d(startsWith(lower(d), 'hab'));
+            rest = d(~startsWith(lower(d), 'hab'));
+            if ~isempty(hab) && ~isempty(rest)
+                cols = {hab, rest};
+            else
+                h = ceil(numel(d) / 2);
+                cols = {d(1:h), d(h + 1:end)};
+            end
+            nRows = max(1, max(cellfun(@numel, cols)));
+            g = obj.U.daysGrid;
+            delete(g.Children);
+            g.RowHeight = [{24}, repmat({22}, 1, nRows)];
+            g.ColumnWidth = {'1x', '1x'};
+            q = uigridlayout(g, [1 4], 'Padding', 0, 'ColumnSpacing', 4);
+            q.Layout.Row = 1; q.Layout.Column = [1 2];
+            q.ColumnWidth = {'fit', 'fit', 'fit', 'fit'};
+            names = {'Hab', 'Conflict', 'All', 'None'};
+            targets = {'All habituation days', 'All conflict days', 'All days', {}};
+            tips = {'Tick all habituation days', 'Tick all conflict days (training and retrieval)', 'Tick every day', ...
+                'Untick every day'};
+            obj.U.dayQuick = gobjects(0);
+            for k = 1:numel(names)
+                b = uibutton(q, 'Text', names{k}, 'FontSize', 11, 'Tooltip', tips{k}, ...
+                    'ButtonPushedFcn', @(~, ~) obj.onDayQuick(targets{k}));
+                on = ~isempty(d);
+                if k <= 2, on = any(strcmp(gn, targets{k})); end   % a group with no days: its button is off
+                b.Enable = onOff(on);
+                obj.U.dayQuick(k) = b;
+            end
+            obj.U.dayBoxes = gobjects(0);
+            for c = 1:2
+                for i = 1:numel(cols{c})
+                    cb = uicheckbox(g, 'Text', cols{c}{i}, 'Value', any(strcmp(obj.Sel.days, cols{c}{i})), ...
+                        'ValueChangedFcn', @(~, ~) obj.onDayBox());
+                    cb.Layout.Row = 1 + i; cb.Layout.Column = c;
+                    cb.UserData = cols{c}{i};
+                    obj.U.dayBoxes(end + 1) = cb;
+                end
+            end
+            % SV, November 29, 2026: I changed
+            % obj.U.left.RowHeight{2} = 58 + 24 * nRows;  % title, padding, the buttons, a row per day
+            % to this (+ Sam's two boxes under the days, his pick A: "Silent tones during habituation" and the Hab
+            % baseline band, both ticked by default; syncControls greys out the one that changes nothing):
+            g.RowHeight = [g.RowHeight, {22, 22}];
+            obj.U.silentBox = uicheckbox(g, 'Text', 'Silent tones during habituation', 'Value', obj.Sel.silentHab, ...
+                'Tooltip', ['Habituation tones are set but silent. Ticked: on habituation days the percent, per-minute ' ...
+                'and speed behaviors pool each tone with the ITI after it (the same number in both rows), and counts ' ...
+                'and times keep the silent tone windows and ITIs apart, marked'], ...
+                'ValueChangedFcn', @(s, ~) obj.setView('silentHab', s.Value));
+            obj.U.silentBox.Layout.Row = nRows + 2; obj.U.silentBox.Layout.Column = [1 2];
+            obj.U.bandBox = uicheckbox(g, 'Text', 'Hab baseline band', 'Value', obj.Sel.habBand, ...
+                'Tooltip', ['The habituation days'' mean (SEM band, dashed line) behind the other days, worked out ' ...
+                'from the habituation days in the folder even when they are not ticked'], ...
+                'ValueChangedFcn', @(s, ~) obj.setView('habBand', s.Value));
+            obj.U.bandBox.Layout.Row = nRows + 3; obj.U.bandBox.Layout.Column = [1 2];
+            obj.U.left.RowHeight{2} = 58 + 24 * nRows + 48;  % title, padding, the buttons, a row per day, 2 boxes
+            obj.syncHabBoxes();
+            %
+        end
+
+        % SV, November 29, 2026: I added the functions below (silent habituation tones and the Hab baseline band)
+        function [silent, band] = habEffective(obj, days)
+            % what the two boxes do for these days: silent = a ticked Hab day is shown as silent tones; band = the
+            % Hab baseline band is drawn (Hab days in the folder, a non-Hab day shown, and silent tones on or no Hab
+            % day ticked, since without the box ticked a Hab day is today's plot)
+            if nargin < 2, days = obj.viewDays(); end
+            allDays = {};
+            if ~isempty(obj.E), allDays = obj.E.days; end
+            habTicked = any(startsWith(lower(days), 'hab'));
+            silent = logical(obj.Sel.silentHab) && habTicked;
+            band = logical(obj.Sel.habBand) && any(startsWith(lower(allDays), 'hab')) && ...
+                any(~startsWith(lower(days), 'hab')) && (logical(obj.Sel.silentHab) || ~habTicked);
+        end
+
+        function syncHabBoxes(obj)
+            % the boxes show Sel; one that changes nothing for the days ticked is greyed out
+            if ~isfield(obj.U, 'silentBox') || ~isvalid(obj.U.silentBox), return; end
+            days = obj.viewDays();
+            allDays = {};
+            if ~isempty(obj.E), allDays = obj.E.days; end
+            habTicked = any(startsWith(lower(days), 'hab'));
+            obj.U.silentBox.Value = logical(obj.Sel.silentHab);
+            obj.U.bandBox.Value = logical(obj.Sel.habBand);
+            obj.U.silentBox.Enable = onOff(habTicked);
+            obj.U.bandBox.Enable = onOff(any(startsWith(lower(allDays), 'hab')) && ...
+                any(~startsWith(lower(days), 'hab')) && (logical(obj.Sel.silentHab) || ~habTicked));
+        end
+        %
+
+        function onDayBox(obj)
+            % a day's box: the ticked days, in experiment order (Calculate lights, or a view calculated before comes back)
+            b = obj.U.dayBoxes;
+            obj.setView('days', arrayfun(@(c) c.UserData, b([b.Value]), 'UniformOutput', false));
+        end
+
+        function onDayQuick(obj, target)
+            % Hab / Conflict / All tick a group of days (the old menu's names); None unticks every day
+            if iscell(target), obj.setView('days', target); else, obj.setView('day', target); end
+        end
+
+        function [days, label] = resolveDay(obj, x)
+            % the days and the name for x: 'All days', a group ('All conflict days'), one day, or a list of days.
+            % days come back in experiment order; a list gets its name from dayLabel
+            allDays = {};
+            if ~isempty(obj.E), allDays = obj.E.days; end
+            if iscell(x)
+                days = allDays(ismember(allDays, x));
+                label = obj.dayLabel(days);
+                return;
+            end
+            [gn, gm] = FCXD_Plot_SVv1.dayGroups(allDays);
+            if isempty(x) || strcmp(x, 'All days')
+                days = allDays; label = 'All days';
+            elseif any(strcmp(gn, x))
+                days = gm{strcmp(gn, x)}; label = x;
+            else
+                days = allDays(strcmp(allDays, x)); label = x;
+            end
+        end
+
+        function s = dayLabel(obj, days)
+            % the name of a set of ticked days: All days, a group's name, the one day, or the days ("TrainD1,
+            % TrainD4, and Retr"); it titles the numbers and the "How it's calculated" line
+            allDays = {};
+            if ~isempty(obj.E), allDays = obj.E.days; end
+            [gn, gm] = FCXD_Plot_SVv1.dayGroups(allDays);
+            k = find(cellfun(@(m) isequal(m, days), gm), 1);
+            if isempty(days)
+                s = '';
+            elseif numel(days) == 1
+                s = days{1};
+            elseif isequal(days, allDays)
+                s = 'All days';
+            elseif ~isempty(k)
+                s = gn{k};
+            else
+                s = dayListText(days);
+            end
+        end
+        %
+
+        function fillMice(obj)
+            delete(obj.U.miceGrid.Children);
+            mice = {}; grp = {};
+            % SV, November 20, 2026: I changed (the list from the folder names when nothing is read yet)
+            % for d = 1:numel(obj.E.runs)
+            %     R = obj.E.runs{d};
+            % to this:
+            for d = 1:numel(obj.E.days)
+                if isfield(obj.E, 'list'), R = obj.E.list{d}; R = R([R.live]); else, R = obj.E.runs{d}; end
+            %
+                for i = 1:numel(R)
+                    if ~any(strcmp(mice, R(i).mouse)), mice{end + 1} = R(i).mouse; grp{end + 1} = R(i).group; end %#ok<AGROW>
+                end
+            end
+            % one block per group, control first (Sam, 2026-11-20: a control group and one or more experimental
+            % groups, usually Sham and TMS); a group's own box shows or hides all its mice
+            ug = unique(grp);
+            % Sam, 2026-11-20: "let me chose the color for each experimental group" (A, a menu on each group)
+            [gNames, gCols, gRank, gPal, gCtrl] = fplot.group_style(ug, obj.GroupColours);
+            [~, go] = sort(gRank);
+            ug = ug(go); gNames = gNames(go); gCols = gCols(go, :); gPal = gPal(go); gCtrl = gCtrl(go);
+            multi = ~(numel(ug) == 1 && isempty(ug{1}));
+            inG = cell(1, numel(ug));
+            heights = {};
+            for k = 1:numel(ug)
+                in = find(strcmp(grp, ug{k}));
+                [~, o] = sort(mice(in));
+                inG{k} = in(o);
+                if multi, heights{end + 1} = 22; end %#ok<AGROW>
+                % SV, November 29, 2026: I changed
+                % heights = [heights, repmat({18}, 1, ceil(numel(in) / 2))]; %#ok<AGROW>
+                % to this (one mouse per row, with its key: Sam's "combine them" of B and C):
+                heights = [heights, repmat({20}, 1, numel(in))]; %#ok<AGROW>
+                %
+            end
+            if isempty(heights), heights = {18}; end
+            obj.U.miceGrid.RowHeight = heights;
+            % SV, November 29, 2026: I changed
+            % obj.U.miceGrid.ColumnWidth = {'1x', '1x'};
+            % to this (the mouse's box, then its name with its line sample, which highlights it on a click):
+            obj.U.miceGrid.ColumnWidth = {16, '1x', '1x'};
+            obj.U.mouseKeys = gobjects(0);
+            obj.MouseOrder = {};
+            %
+            obj.U.mice = gobjects(0);
+            obj.U.groupBoxes = gobjects(0);
+            row = 0;
+            for k = 1:numel(ug)
+                if multi
+                    row = row + 1;
+                    gb = uicheckbox(obj.U.miceGrid, 'Text', sprintf('%s (n=%d)', gNames{k}, numel(inG{k})), ...
+                        'Value', true, 'FontWeight', 'bold', 'FontColor', gCols(k, :), ...
+                        'ValueChangedFcn', @(s, ~) obj.onGroupBox(s));
+                    gb.UserData = ug{k};
+                    % SV, November 29, 2026: I changed
+                    % gb.Layout.Row = row; gb.Layout.Column = 1;
+                    % to this (3 columns now):
+                    gb.Layout.Row = row; gb.Layout.Column = [1 2];
+                    %
+                    obj.U.groupBoxes(end + 1) = gb;
+                    if gCtrl(k)                          % the control group keeps Control Grey
+                        lb = uilabel(obj.U.miceGrid, 'Text', 'Control Grey', 'FontSize', 11, ...
+                            'FontColor', [0.42 0.45 0.50]);
+                        lb.Layout.Row = row; lb.Layout.Column = 3;   % SV, November 29, 2026: was column 2
+                    else                                 % a colour menu: click, pick a name from the palette
+                        cbtn = uibutton(obj.U.miceGrid, 'Text', [gPal{k} ' ' char(9662)], 'FontSize', 11, ...
+                            'BackgroundColor', gCols(k, :), 'FontColor', textOn(gCols(k, :)), ...
+                            'ButtonPushedFcn', @(s, ~) obj.colourMenu(s));
+                        cbtn.UserData = lower(ug{k});
+                        cbtn.Layout.Row = row; cbtn.Layout.Column = 3;   % SV, November 29, 2026: was column 2
+                    end
+                end
+                for j = 1:numel(inG{k})
+                    % SV, November 29, 2026: I changed
+                    % if mod(j, 2) == 1, row = row + 1; end
+                    % to this (one mouse per row):
+                    row = row + 1;
+                    %
+                    i = inG{k}(j);
+                    % SV, November 21, 2026: I changed
+                    % cb = uicheckbox(obj.U.miceGrid, 'Text', mice{i}, 'Value', true, ...
+                    %     'ValueChangedFcn', @(~, ~) obj.markStale(''));     % SV, November 20, 2026: was obj.redraw()
+                    % to this (a change while Calculate runs keeps Calculate lit afterwards):
+                    % SV, November 29, 2026: I changed
+                    % cb = uicheckbox(obj.U.miceGrid, 'Text', mice{i}, 'Value', true, ...
+                    %     'ValueChangedFcn', @(~, ~) obj.onMouseBox());
+                    % to this (the name goes on the key button beside it, so a click there highlights instead of unticking):
+                    cb = uicheckbox(obj.U.miceGrid, 'Text', '', 'Value', true, 'Tooltip', ['Include ' mice{i}], ...
+                        'ValueChangedFcn', @(~, ~) obj.onMouseBox());
+                    %
+                    %
+                    cb.UserData = struct('mouse', mice{i}, 'group', ug{k});
+                    % SV, November 29, 2026: I changed
+                    % cb.Layout.Row = row; cb.Layout.Column = 2 - mod(j, 2);
+                    % to this (+ the key: the mouse's name and its own line style and marker; a click highlights it):
+                    cb.Layout.Row = row; cb.Layout.Column = 1;
+                    obj.MouseOrder{end + 1} = mice{i};
+                    st = fplot.mouse_style(numel(obj.MouseOrder));
+                    kb = uibutton(obj.U.miceGrid, 'Text', mice{i}, 'HorizontalAlignment', 'left', 'FontSize', 11, ...
+                        'BackgroundColor', [0.94 0.94 0.94], 'Tag', 'mouseKey', ...
+                        'Tooltip', sprintf('%s: click to highlight it on the plots, again to clear', mice{i}), ...
+                        'ButtonPushedFcn', @(s, ~) obj.toggleHighlight(s.UserData.mouse));
+                    if ~isempty(st.icon), kb.Icon = st.icon; kb.IconAlignment = 'right'; end
+                    kb.UserData = struct('mouse', mice{i});
+                    kb.Layout.Row = row; kb.Layout.Column = [2 3];
+                    obj.U.mouseKeys(end + 1) = kb;
+                    %
+                    obj.U.mice(end + 1) = cb;
+                end
+            end
+            obj.styleMouseKeys();        % SV, November 29, 2026: I added (a highlight kept across a re-read)
+            if multi, t = sprintf('Mice (%d groups)', numel(ug)); else, t = 'Mice (one group)'; end
+            obj.U.miceGrid.Parent.Title = t;
+        end
+
+        function m = checkedMice(obj)
+            m = {};
+            for i = 1:numel(obj.U.mice)
+                if obj.U.mice(i).Value, m{end + 1} = obj.U.mice(i).UserData.mouse; end %#ok<AGROW>
+            end
+        end
+
+        function colourMenu(obj, btn)
+            % Sam's menu (option A), each name shown on its own colour (his idea, 2026-11-20: "you could highlight
+            % the names with the color"); R2020b's dropdown can't colour single items, so this is a small list of
+            % coloured buttons dropped from the group's button. A second click on the button closes it.
+            if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
+                same = isequal(obj.U.colourPop.UserData, btn.UserData);
+                delete(obj.U.colourPop);
+                if same, return; end
+            end
+            [pn, prgb] = fplot.palette();
+            n = numel(pn); rowH = 20; w = 150; h = n * (rowH + 1) + 6;
+            bp = getpixelposition(btn, true);
+            y = bp(2) - h;                               % under the button if it fits, else above it
+            if y < 4, y = min(bp(2) + bp(4), obj.Fig.Position(4) - h - 4); end
+            p = uipanel(obj.Fig, 'Position', [bp(1), y, w, h], 'BackgroundColor', [1 1 1]);
+            p.UserData = btn.UserData;
+            gl = uigridlayout(p, [n 1], 'Padding', [3 3 3 3], 'RowSpacing', 1);
+            gl.RowHeight = repmat({rowH}, 1, n);
+            cur = strtrim(erase(btn.Text, char(9662)));
+            for k = 1:n
+                wt = 'normal';
+                if strcmp(pn{k}, cur), wt = 'bold'; end
+                uibutton(gl, 'Text', pn{k}, 'BackgroundColor', prgb(k, :), 'FontColor', textOn(prgb(k, :)), ...
+                    'FontWeight', wt, 'HorizontalAlignment', 'left', 'FontSize', 11, ...
+                    'ButtonPushedFcn', @(~, ~) obj.pickColour(btn.UserData, pn{k}));   % SV, 2026-11-20: was setGroupColour
+            end
+            obj.U.colourPop = p;
+        end
+
+        function styleIconButton(obj)
+            % the icon colour button looks like the group colour buttons: its colour, its name, a down arrow
+            [pn, prgb] = fplot.palette();
+            c = prgb(strcmp(pn, obj.IconColour), :);
+            if isempty(c), return; end
+            obj.U.iconBtn.Text = [obj.IconColour ' ' char(9662)];
+            obj.U.iconBtn.BackgroundColor = c;
+            obj.U.iconBtn.FontColor = textOn(c);
+            obj.U.iconBtn.FontWeight = 'bold';
+        end
+
+        function pickColour(obj, target, colourName)
+            % the colour menu's choice: a group's colour, or the icons' accent colour (target '__icons__')
+            if strcmp(target, '__icons__'), obj.setIconColour(colourName); else, obj.setGroupColour(target, colourName); end
+        end
+
+        function saveColours(obj)
+            k = keys(obj.GroupColours);
+            s = struct('group', k, 'colour', values(obj.GroupColours, k));
+            try
+                if ~isfolder(obj.SettingsDir), mkdir(obj.SettingsDir); end
+                fid = fopen(fullfile(obj.SettingsDir, 'group_colours.json'), 'w');
+                fprintf(fid, '%s', jsonencode(s));
+                fclose(fid);
+            catch e
+                obj.say(sprintf('Plot: group colours not saved (%s)', e.message));
+            end
+        end
+
+        function onGroupBox(obj, box)
+            % a group's box: all its mice on or off together
+            for i = 1:numel(obj.U.mice)
+                if strcmp(obj.U.mice(i).UserData.group, box.UserData), obj.U.mice(i).Value = box.Value; end
+            end
+            obj.onMouseBox();                            % SV, November 21, 2026: was obj.markStale('') (2026-11-20: was obj.redraw())
+        end
+
+        % SV, November 21, 2026: I added the methods below (Calculate's progress line and Stop).
+        function onMouseBox(obj)
+            if obj.Calculating, obj.StaleWhileCalc = true; end
+            % SV, November 26, 2026: I changed
+            % obj.markStale('');
+            % to this (these mice calculated before: that view is shown again, no Calculate)
+            if obj.Calculating || ~obj.showCalculated(), obj.markStale(''); end
+            %
+        end
+
+        function buildProgress(obj)
+            % Calculate's progress line, in the status line's place while Calculate runs (Sam's pick, 2026-11-21):
+            % the bar, the percent, Stop, then the step in words
+            g = obj.U.status.Parent;
+            rh = g.RowHeight;
+            pp = uipanel(g, 'BorderType', 'none', 'Visible', 'off');
+            pp.Layout.Row = 2; pp.Layout.Column = 1;
+            rh{2} = 22;                                  % room for the Stop button
+            g.RowHeight = rh;                            % (a 4th child in a full grid adds a row: take it back)
+            pr = uigridlayout(pp, [1 4], 'Padding', 0, 'ColumnSpacing', 10);
+            pr.ColumnWidth = {280, 36, 64, '1x'};
+            grey = [0.90 0.91 0.93];
+            bar = uipanel(pr, 'BorderType', 'none', 'BackgroundColor', grey);
+            obj.U.progBar = uigridlayout(bar, [1 2], 'Padding', 0, 'ColumnSpacing', 0);
+            obj.U.progBar.ColumnWidth = {'0.0001x', '1x'};
+            uipanel(obj.U.progBar, 'BorderType', 'none', 'BackgroundColor', [135 107 57] / 255);   % Cajal Brown
+            uipanel(obj.U.progBar, 'BorderType', 'none', 'BackgroundColor', grey);
+            obj.U.progPct = uilabel(pr, 'Text', '0%', 'FontWeight', 'bold');
+            obj.U.stopBtn = uibutton(pr, 'Text', 'Stop', 'Tooltip', 'Stop Calculate; the plots shown stay as they are', ...
+                'ButtonPushedFcn', @(~, ~) obj.requestStop());
+            obj.U.progStep = uilabel(pr, 'Text', '');
+            obj.U.prog = pp;
+        end
+
+        function progStart(obj)
+            obj.Calculating = true;
+            obj.StopAsked = false;
+            obj.StopWhy = '';
+            obj.StaleWhileCalc = false;
+            obj.StepNo = 0;
+            obj.StepWhat = '';
+            obj.ProgressLog = {};
+            % SV, November 29, 2026: I changed
+            % if ~startsWith(obj.U.status.Text, {'Stopped at', 'Calculate failed'})
+            % to this (+ "Nothing to plot", fplot:noReadable, is not the folder line either):
+            if ~startsWith(obj.U.status.Text, {'Stopped at', 'Calculate failed', 'Nothing to plot'})
+            %
+                obj.U.status.UserData = obj.U.status.Text;   % the folder line, shown again afterwards
+            end
+            obj.U.status.Visible = 'off';
+            obj.U.stopBtn.Enable = 'on';
+            obj.U.prog.Visible = 'on';
+            obj.U.calcBtn.Enable = 'off';
+            obj.U.calcBtn.Text = 'Calculating';
+        end
+
+        function progEnd(obj)
+            obj.Calculating = false;
+            obj.U.prog.Visible = 'off';
+            obj.U.status.Visible = 'on';
+            obj.U.calcBtn.Enable = onOff(~isempty(obj.E) && ~isempty(obj.E.days));
+            obj.U.calcBtn.Text = 'Calculate';
+        end
+
+        function progress(obj, k, f, what)
+            % Calculate's progress line: step k of 4, f = how far into that step (0-1), what = the step in words.
+            % Each step has a share of the bar (reading the sessions takes the longest). Stop is acted on here.
+            share = [0 0.05; 0.05 0.70; 0.70 0.93; 0.93 1];
+            t = share(k, 1) + max(0, min(1, f)) * (share(k, 2) - share(k, 1));
+            obj.StepNo = k;
+            obj.StepWhat = what;
+            txt = sprintf('Step %d of 4  %s  %s', k, char(183), what);
+            obj.ProgressLog{end + 1, 1} = txt;
+            obj.U.progBar.ColumnWidth = {sprintf('%.4fx', max(t, 1e-4)), sprintf('%.4fx', max(1 - t, 1e-4))};
+            obj.U.progPct.Text = sprintf('%d%%', round(100 * t));
+            obj.U.progStep.Text = txt;
+            if k == obj.StopAtStep, obj.StopAsked = true; end      % checks only
+            drawnow limitrate;                                     % show it; a Stop click is handled here
+            if ~obj.StopAsked && obj.busy()                        % a recording started: the experiment comes first
+                obj.StopAsked = true;
+                obj.StopWhy = 'a recording started';
+            end
+            if obj.StopAsked, error('fplot:stopped', 'Stopped'); end
+        end
+
+        function progressRead(obj, f, txt, nS)
+            % fplot.load_experiment's progress, called before each session folder ('Reading <folder>', f = c / n)
+            folder = regexprep(txt, '^Reading ', '');
+            [dayDir, sess, ext] = fileparts(folder);
+            sess = [sess ext];                           % session names hold dots (Fib.PMA_01_...)
+            [~, day, ext] = fileparts(dayDir);
+            day = [day ext];
+            mouse = fplot.parse_id(sess);
+            if isempty(mouse), mouse = sess; end
+            n = max(nS, 1);
+            c = min(n, max(1, round(f * n)));
+            cnt = '';
+            if nS > 0, cnt = sprintf(' (%d of %d folders)', c, n); end   % session folders (some hold no data)
+            obj.progress(2, (c - 1) / n, sprintf('Reading %s  %s  %s%s', day, char(183), mouse, cnt));
+        end
+
+        function requestStop(obj)
+            % the Stop button: Calculate ends at its next session or panel (never half-drawn)
+            if ~obj.Calculating, return; end
+            obj.StopAsked = true;
+            obj.U.stopBtn.Enable = 'off';
+            obj.U.progStep.Text = [obj.U.progStep.Text '  ' char(183) '  stopping'];
+        end
+        %
+
+        function markStale(obj, msg)
+            % what is shown no longer matches the choices: light up Calculate (nothing is calculated here)
+            if isempty(obj.E) || isempty(obj.E.days), return; end
+            obj.U.calcBtn.BackgroundColor = [1 0.93 0.62];
+            obj.U.calcBtn.FontWeight = 'bold';
+            if isempty(msg)
+                if isempty(obj.V), msg = ''; else, msg = 'Changed: click Calculate to update the plots.'; end
+            end
+            obj.U.viewNote.Text = msg;
+        end
+
+        % SV, November 26, 2026: I added (Sam: "i want plots i have already hit calculate for to remain there when i
+        % click back to those settings ... i already calculated it so that plot should just repopulate without having
+        % to recalculate")
+        function k = viewKey(obj, days, mice)
+            % the choices that decide what Calculate computes: behavior, Day menu entry and its days, zone, bins, mice
+            if nargin < 2, days = obj.viewDays(); end
+            if nargin < 3, mice = obj.checkedMice(); end
+            % SV, November 29, 2026: I changed
+            % k = strjoin({obj.Sel.id, obj.Sel.day, strjoin(days, ','), obj.Sel.zone, obj.Sel.bins, strjoin(mice, ',')}, '|');
+            % to this (+ what the two Hab boxes do for these days):
+            [silent, band] = obj.habEffective(days);
+            k = strjoin({obj.Sel.id, obj.Sel.day, strjoin(days, ','), obj.Sel.zone, obj.Sel.bins, strjoin(mice, ','), ...
+                sprintf('silent%d band%d', silent, band)}, '|');
+            %
+        end
+
+        function ok = showCalculated(obj)
+            % The choices match a view calculated since the folder was read: draw it again (nothing is calculated or
+            % read) and Calculate goes back to plain. false = never calculated: the caller lights up Calculate.
+            ok = false;
+            if isempty(obj.Views) || obj.Views.Count == 0 || isempty(obj.E) || isempty(obj.E.days), return; end
+            obj.zoneRule();
+            k = obj.viewKey();
+            if ~isKey(obj.Views, k), return; end
+            if obj.busy(), return; end                   % recording: the tab waits, as before
+            vw = obj.Views(k);
+            if isfield(vw, 'groups') && ~isempty(obj.GroupColours)     % colours picked since it was calculated
+                [~, vw.colours] = fplot.group_style(vw.groups, obj.GroupColours);
+            end
+            obj.V = vw;
+            obj.drawOnly();
+            obj.U.calcBtn.FontWeight = 'normal';
+            obj.U.calcBtn.BackgroundColor = [0.96 0.96 0.96];
+            ok = true;
+        end
+        %
+
+        % SV, November 26, 2026: I added (the "How it's calculated" window, Sam's pick A)
+        function fillInfo(obj)
+            % write fplot.explain's sections for obj.V into the info window, fitted to its width (R2020b has no
+            % 'fit' rows, so each row's height comes from its text length)
+            f = obj.InfoFig;
+            if isempty(f) || ~isvalid(f) || isempty(obj.V), return; end
+            [secs, head] = fplot.explain(obj.V, obj.infoLengths());
+            delete(f.Children);
+            tw = max(200, f.Position(3) - 54);           % the text column: the window less padding and a scroll bar
+            items = {'How these plots were calculated', 17, 'bold', [0 0 0]; head, 12, 'normal', [0.42 0.45 0.50]};
+            for s = 1:numel(secs)
+                items(end + 1, :) = {secs(s).title, 14, 'bold', [0.33 0.23 0.13]}; %#ok<AGROW>
+                paras = strsplit(secs(s).text, newline);
+                for q = 1:numel(paras), items(end + 1, :) = {paras{q}, 12, 'normal', [0.13 0.13 0.13]}; end %#ok<AGROW>
+            end
+            n = size(items, 1);
+            rows = cell(1, n);
+            for k = 1:n
+                if items{k, 2} == 14, rows{k} = 32; else, rows{k} = infoTextHeight(items{k, 1}, tw, items{k, 2}); end
+            end
+            g = uigridlayout(f, [n 2], 'Padding', [16 10 16 12], 'RowSpacing', 6, 'BackgroundColor', 'w');
+            try g.Scrollable = 'on'; catch, end
+            g.RowHeight = rows;
+            g.ColumnWidth = {tw, '1x'};
+            for k = 1:n
+                va = 'top';
+                if items{k, 2} == 14, va = 'bottom'; end     % a heading sits on its text, the gap above it
+                lab = uilabel(g, 'Text', items{k, 1}, 'FontSize', items{k, 2}, 'FontWeight', items{k, 3}, ...
+                    'FontColor', items{k, 4}, 'VerticalAlignment', va);
+                try lab.WordWrap = 'on'; catch, end
+                lab.Layout.Row = k; lab.Layout.Column = 1;
+            end
+        end
+
+        function o = infoLengths(obj)
+            % the tone and shock lengths (s) of the sessions shown, for the Retr window in the Shocks avoided text
+            o = struct();
+            if isempty(obj.E) || isempty(obj.V) || ~isfield(obj.E, 'runs'), return; end
+            for d = find(ismember(obj.E.days, obj.V.days))
+                R = obj.E.runs{d};
+                if isempty(R) || ~isfield(R, 'csDur'), continue; end
+                for i = 1:numel(R)
+                    if isfinite(R(i).csDur) && isfinite(R(i).usDur)
+                        o.csDur = R(i).csDur; o.usDur = R(i).usDur;
+                        return;
+                    end
+                end
+            end
+        end
+
+        function closeInfo(obj)
+            if ~isempty(obj.InfoFig) && isvalid(obj.InfoFig), delete(obj.InfoFig); end
+            obj.InfoFig = [];
+        end
+        %
+
+        function hint(obj, msg)
+            % a line in the middle of the empty plot area
+            delete(obj.U.plotArea.Children);
+            obj.H = [];
+            hg = uigridlayout(obj.U.plotArea, [1 1]);
+            uilabel(hg, 'Text', msg, 'FontSize', 14, 'FontColor', [0.42 0.45 0.50], 'HorizontalAlignment', 'center');
+        end
+
+        function days = viewDays(obj)
+            % SV, November 21, 2026: I changed
+            % if strcmp(obj.Sel.day, 'All days') || isempty(obj.Sel.day), days = obj.E.days;
+            % else, days = {obj.Sel.day}; end
+            % to this (+ the day groups):
+            % SV, November 29, 2026: I changed
+            % [gn, gm] = FCXD_Plot_SVv1.dayGroups(obj.E.days);
+            % if strcmp(obj.Sel.day, 'All days') || isempty(obj.Sel.day)
+            %     days = obj.E.days;
+            % elseif any(strcmp(gn, obj.Sel.day))
+            %     days = gm{strcmp(gn, obj.Sel.day)};
+            % else
+            %     days = {obj.Sel.day};
+            % end
+            % to this (the ticked days of the Days panel, in experiment order):
+            days = {};
+            if ~isempty(obj.E), days = obj.E.days(ismember(obj.E.days, obj.Sel.days)); end
+            %
+            %
+        end
+
+        function zoneRule(obj)
+            % SV, November 30, 2026: I changed
+            % % a behavior that only makes sense in a zone moves off Whole box (to the platform)
+            % if isempty(obj.E), return; end
+            % L = fplot.metric_list();
+            % it = L(strcmp({L.id}, obj.Sel.id));
+            % avail = obj.zonesInData();
+            % if ~isempty(it) && it.needsZone && isempty(obj.Sel.zone) && ~isempty(avail), obj.Sel.zone = avail{1}; end
+            % to this (Sam, 2026-11-30, look A): a behavior locked to All zones shows All zones; one that allows every
+            % zone shows the zone Sam last picked; one that needs a zone shows his pick, else his last Platform or
+            % Reward, else the first zone in the data (the platform), as before
+            L = fplot.metric_list();
+            it = L(strcmp({L.id}, obj.Sel.id));
+            if isempty(it), return; end
+            if it.allZonesOnly
+                obj.Sel.zone = '';
+                return;
+            end
+            if ~it.needsZone
+                obj.Sel.zone = obj.ZonePick;
+                return;
+            end
+            if isempty(obj.E) || strcmp(obj.ZonePick, '*'), return; end
+            avail = obj.zonesInData();
+            z = obj.ZonePick;
+            if ~any(strcmp(avail, z)), z = obj.ZonePlace; end
+            if ~any(strcmp(avail, z)) && ~isempty(avail), z = avail{1}; end
+            if any(strcmp(avail, z)), obj.Sel.zone = z; end
+            %
+        end
+
+        function z = zonesInData(obj)
+            present = {};
+            % SV, November 20, 2026: I added (before any day is read the zones aren't known: offer both)
+            if isfield(obj.E, 'loaded') && ~any(obj.E.loaded), z = {'platform', 'reward'}; return; end
+            %
+            for d = 1:numel(obj.E.runs)
+                R = obj.E.runs{d};
+                for i = 1:numel(R), present = [present, lower(R(i).zones)]; end %#ok<AGROW>
+            end
+            cand = {'platform', 'reward'};
+            z = cand(ismember(cand, present));
+        end
+
+        function onBehaviour(obj, nodes)
+            if isempty(nodes), return; end
+            node = nodes(1);
+            if isempty(node.NodeData)                    % a section heading: take its first behaviour
+                node = node.Children(1);
+                obj.U.tree.SelectedNodes = node;
+            end
+            obj.setView('id', node.NodeData);
+        end
+
+        function syncControls(obj)
+            % controls show obj.Sel; zone buttons the data can't use are greyed
+            secs = obj.U.tree.Children;
+            nodes = vertcat(secs.Children);
+            k = find(arrayfun(@(n) isequal(n.NodeData, obj.Sel.id), nodes), 1);
+            if ~isempty(k), obj.U.tree.SelectedNodes = nodes(k); end
+            pick(obj.U.bins, obj.Sel.bins);
+            pick(obj.U.zone, obj.Sel.zone);
+            obj.U.showMice.Value = logical(obj.Sel.showMice);
+            obj.U.numbersBtn.Value = logical(obj.Sel.showTable);
+            if obj.Sel.showTable, obj.U.numbersBtn.Text = ['Hide numbers ' char(9652)];
+            else, obj.U.numbersBtn.Text = ['Show numbers ' char(9662)]; end
+            % SV, November 29, 2026: I changed
+            % if ~isempty(obj.E) && any(strcmp(obj.U.day.Items, obj.Sel.day)), obj.U.day.Value = obj.Sel.day; end
+            % to this (the Days panel's boxes show the ticked days):
+            for i = 1:numel(obj.U.dayBoxes)
+                obj.U.dayBoxes(i).Value = any(strcmp(obj.Sel.days, obj.U.dayBoxes(i).UserData));
+            end
+            %
+            % SV, November 29, 2026: I added (the two Hab boxes and the behavior's Y max)
+            obj.syncHabBoxes();
+            if isfield(obj.U, 'yMax'), obj.syncYMax(); end
+            %
+            L = fplot.metric_list();
+            it = L(strcmp({L.id}, obj.Sel.id));
+            avail = {};
+            if ~isempty(obj.E), avail = obj.zonesInData(); end
+            b = obj.U.zone.buttons;
+            % SV, November 20, 2026: I changed (button order Platform | Reward | All zones)
+            % b(1).Enable = onOff(isempty(it) || ~it.needsZone);
+            % b(2).Enable = onOff(isempty(obj.E) || any(strcmp(avail, 'platform')));
+            % b(3).Enable = onOff(isempty(obj.E) || any(strcmp(avail, 'reward')));
+            % to this:
+            % SV, November 30, 2026: I changed
+            % b(1).Enable = onOff(isempty(obj.E) || any(strcmp(avail, 'platform')));
+            % b(2).Enable = onOff(isempty(obj.E) || any(strcmp(avail, 'reward')));
+            % to this (a behavior locked to All zones greys Platform and Reward, Sam's look A):
+            locked = ~isempty(it) && it.allZonesOnly;
+            b(1).Enable = onOff(~locked && (isempty(obj.E) || any(strcmp(avail, 'platform'))));
+            b(2).Enable = onOff(~locked && (isempty(obj.E) || any(strcmp(avail, 'reward'))));
+            %
+            b(3).Enable = onOff(isempty(it) || ~it.needsZone);
+            %
+        end
+
+        function placeTable(obj)
+            % one zone: numbers under the plots (A, C); every zone: on the right (B)
+            r = obj.U.right;
+            show = obj.Sel.showTable;                    % hidden: the plots take the room (Sam, 2026-11-20)
+            if numel(obj.V.zones) == 1
+                r.RowHeight = {30, '1x', 235 * show};
+                r.ColumnWidth = {'1x', 0};
+                obj.U.plotArea.Layout.Row = 2; obj.U.plotArea.Layout.Column = [1 2];
+                obj.U.tablePanel.Layout.Row = 3; obj.U.tablePanel.Layout.Column = [1 2];
+            else
+                r.RowHeight = {30, '1x', 0};
+                r.ColumnWidth = {'1x', 380 * show};
+                obj.U.plotArea.Layout.Row = [2 3]; obj.U.plotArea.Layout.Column = 1;
+                obj.U.tablePanel.Layout.Row = 2; obj.U.tablePanel.Layout.Column = 2;
+            end
+        end
+
+        function toggleNumbers(obj, show)
+            % the numbers drop down under the plots (or on the right in "Every zone"); plots are not recalculated
+            obj.Sel.showTable = logical(show);
+            obj.U.numbersBtn.Value = obj.Sel.showTable;
+            if obj.Sel.showTable
+                obj.U.numbersBtn.Text = ['Hide numbers ' char(9652)];
+            else
+                obj.U.numbersBtn.Text = ['Show numbers ' char(9662)];
+            end
+            if isempty(obj.V), return; end
+            obj.placeTable();
+            if obj.Sel.showTable, obj.fillTable(); end
+        end
+
+        function fillTableMenu(obj)
+            vw = obj.V;
+            keys = zeros(0, 3); items = {};
+            for z = 1:numel(vw.zones)
+                for p = 1:numel(vw.periods)
+                    keys(end + 1, :) = [z p 1]; %#ok<AGROW>
+                    items{end + 1} = sprintf('%s · %s', zoneText(vw.zones{z}), periodText(vw.periods{p})); %#ok<AGROW>
+                end
+            end
+            if numel(vw.zones) == 1
+                for p = 1:numel(vw.periods)
+                    keys(end + 1, :) = [1 p 2]; %#ok<AGROW>
+                    items{end + 1} = sprintf('%s · %s · bars (per day)', zoneText(vw.zones{1}), periodText(vw.periods{p})); %#ok<AGROW>
+                end
+            end
+            old = obj.U.tableWhich.Value;
+            obj.TableKeys = keys;
+            obj.U.tableWhich.Items = items;
+            if any(strcmp(items, old)), obj.U.tableWhich.Value = old; else, obj.U.tableWhich.Value = items{1}; end
+        end
+
+        function k = whichTable(obj)
+            k = find(strcmp(obj.U.tableWhich.Items, obj.U.tableWhich.Value), 1);
+            if isempty(k), k = 1; end
+        end
+
+        function [T, rows, cols, title] = tableFor(obj, k)
+            vw = obj.V;
+            key = obj.TableKeys(k, :);
+            pan = vw.P(key(1), key(2));
+            rows = vw.mice;
+            % SV, November 21, 2026: I changed
+            % if numel(vw.days) == 1, dayTxt = vw.days{1}; else, dayTxt = 'All days'; end
+            % to this (a day group's name, e.g. All conflict days):
+            if numel(vw.days) == 1
+                dayTxt = vw.days{1};
+            elseif isfield(vw, 'dayLabel')
+                dayTxt = vw.dayLabel;
+            else
+                dayTxt = 'All days';
+            end
+            %
+            if key(3) == 1
+                T = []; cols = {};
+                for d = 1:numel(vw.days)
+                    T = [T, pan.day{d}.M]; %#ok<AGROW>
+                    lab = pan.day{d}.labels;
+                    if numel(vw.days) > 1, lab = strcat(vw.short{d}, {' '}, lab); end
+                    cols = [cols, lab]; %#ok<AGROW>
+                end
+                what = sprintf('%s bins', binText(vw.bins));
+            else
+                T = pan.summary; cols = vw.short;
+                what = 'mean over each day''s tones';
+            end
+            title = sprintf('%s (%s) · %s · %s · %s · %s', vw.item.name, vw.item.unit, periodText(pan.period), ...
+                zoneText(pan.zone), dayTxt, what);
+        end
+
+        function fillTable(obj)
+            if isempty(obj.TableKeys), return; end
+            [T, rows, cols, title] = obj.tableFor(obj.whichTable());
+            [S, rn] = withStats(T, rows, obj.V);
+            c = arrayfun(@(x) sprintf('%.1f', x), S, 'UniformOutput', false);
+            isN = startsWith(rn(:), 'n');                % the n rows: whole numbers
+            c(isN, :) = arrayfun(@(x) sprintf('%d', x), S(isN, :), 'UniformOutput', false);
+            c(isnan(S)) = {''};
+            obj.U.table.Data = [rn(:), c];
+            obj.U.table.ColumnName = [{'Mouse'}, cols];
+            w = 54;
+            if numel(obj.V.days) > 1, w = 84; end        % full day names in the headers (TrainD1 1-3)
+            obj.U.table.ColumnWidth = [{110}, repmat({w}, 1, numel(cols))];
+            obj.U.tableTitle.Text = title;
+        end
+
+        function txt = tableText(obj, k)
+            [T, rows, cols, title] = obj.tableFor(k);
+            vw = obj.V;
+            if numel(vw.groups) <= 1
+                txt = fplot.copy_text(T, rows, cols, title);
+            else
+                txt = '';
+                for g = 1:numel(vw.groups)
+                    r = strcmp(vw.group, vw.groups{g});
+                    txt = [txt, fplot.copy_text(T(r, :), rows(r), cols, sprintf('%s · %s', title, vw.groups{g}))]; %#ok<AGROW>
+                end
+            end
+        end
+
+        function copyTable(obj)
+            if isempty(obj.TableKeys), return; end
+            clipboard('copy', obj.tableText(obj.whichTable()));
+        end
+
+        function pickSave(obj)
+            vw = obj.V;
+            if numel(vw.days) == 1, d = vw.days{1}; else, d = 'AllDays'; end
+            z = 'EveryZone';
+            if numel(vw.zones) == 1, z = strrep(zoneText(vw.zones{1}), ' ', ''); end
+            name = sprintf('%s_%s_%s_%s.pdf', strrep(vw.item.name, ' ', ''), d, z, vw.bins);
+            start = obj.Root;
+            if isempty(start) || ~isfolder(start), start = pwd; end
+            [f, p] = uiputfile({'*.pdf', 'PDF, vector (edit in Illustrator)'; '*.png', 'PNG picture (300 dpi)'}, ...
+                'Save figure', fullfile(start, name));
+            if ischar(f), obj.saveFigure(fullfile(p, f)); end
+        end
+
+        function relabel(obj)
+            if ~isvalid(obj) || isempty(obj.H) || ~isstruct(obj.H) || ~all(isgraphics(obj.H.ax(:))), return; end
+            fplot.day_labels(obj.H.ax);
+        end
+
+        function showNotes(obj)
+            if isempty(obj.E) || isempty(obj.E.notes), return; end
+            uialert(obj.Fig, strjoin(obj.E.notes, newline), 'Notes about this experiment', 'Icon', 'info');
+        end
+        %
+    end
+end
+
+% SV, November 20, 2026: I added the helpers below.
+function s = segmented(parent, texts, values, w, cb)
+% a row of toggle buttons, one pressed (the Bins / Zone pickers of the mock-ups)
+s.group = uibuttongroup(parent, 'BorderType', 'none', ...
+    'SelectionChangedFcn', @(~, ev) cb(ev.NewValue.UserData));
+s.buttons = gobjects(1, numel(texts));
+for k = 1:numel(texts)
+    s.buttons(k) = uitogglebutton(s.group, 'Text', texts{k}, 'Position', [1 + (k - 1) * w, 2, w, 26]);
+    s.buttons(k).UserData = values{k};
+end
+s.values = values;
+end
+
+function pick(s, value)
+k = find(strcmp(s.values, value), 1);
+if ~isempty(k) && s.group.SelectedObject ~= s.buttons(k), s.group.SelectedObject = s.buttons(k); end
+end
+
+function c = textOn(bg)
+% black text on light colours, white on dark ones
+if 0.299 * bg(1) + 0.587 * bg(2) + 0.114 * bg(3) > 0.55, c = [0 0 0]; else, c = [1 1 1]; end
+end
+
+% SV, November 29, 2026: I added
+function s = dayListText(c)
+% 'TrainD1 and Retr', 'TrainD1, TrainD4, and Retr' (Sam's Oxford comma)
+if numel(c) <= 1, s = strjoin(c, ''); return; end
+if numel(c) == 2, s = [c{1} ' and ' c{2}]; return; end
+s = [strjoin(c(1:end - 1), ', ') ', and ' c{end}];
+end
+%
+
+function v = onOff(tf)
+if tf, v = 'on'; else, v = 'off'; end
+end
+
+% SV, November 26, 2026: I added (the info window's rows, FCXD_Plot_SVv1.0.2)
+function h = infoTextHeight(txt, W, fs)
+% pixels a wrapped label of this text needs at width W and font size fs (word by word, Helvetica-ish widths)
+cpl = max(20, floor(W / (0.50 * fs)));
+nl = 1; len = 0;
+words = strsplit(txt, ' ');
+for i = 1:numel(words)
+    if len > 0 && len + numel(words{i}) + 1 > cpl, nl = nl + 1; len = numel(words{i}); else, len = len + numel(words{i}) + 1; end
+end
+h = ceil(nl * fs * 1.38) + 2;
+end
+%
+
+function [S, names] = withStats(T, rows, V)
+% the table's mouse rows, then Mean, SEM and n (per group when there are two)
+S = T; names = rows(:)';
+gs = V.groups;
+for g = 1:numel(gs)
+    if numel(gs) > 1, r = strcmp(V.group, gs{g}); tag = [' ' gs{g}]; else, r = true(size(rows)); tag = ''; end
+    X = T(r, :);
+    n = sum(~isnan(X), 1);
+    m = mean(X, 1, 'omitnan');
+    e = std(X, 0, 1, 'omitnan') ./ sqrt(max(n, 1));
+    e(n < 2) = NaN;
+    S = [S; m; e; n]; %#ok<AGROW>
+    names = [names, {['Mean' tag], ['SEM' tag], ['n' tag]}]; %#ok<AGROW>
+end
+end
+
+function s = zoneText(z)
+switch z
+    case '',         s = 'All zones';                % SV, November 20, 2026: was 'Whole box' (Sam's button name)
+    case 'platform', s = 'Platform';
+    case 'reward',   s = 'Reward zone';
+    otherwise,       s = z;
+end
+end
+
+function s = periodText(p)
+if strcmp(p, 'tone'), s = 'Tone ON'; else, s = 'Tone OFF'; end
+end
+
+function s = binText(b)
+switch b
+    case 'each',  s = 'each-tone';
+    case 'three', s = '3-tone';
+    otherwise,    s = 'all-tone';
+end
+end
+%
