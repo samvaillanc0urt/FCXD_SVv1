@@ -15,13 +15,13 @@ chk('T34 the Session panel label keeps its form: FCXD_SVv1.7.3 (21Nov2026)', ...
 % Sam: "one og_large_vids folder for all my experiments, and within that a folder for the experiment with suffix
 % "_og_large_vids" which has them all in folders seperated by the day"; "on box and on the videos recorded to the
 % computers drive"
-lv = FCXD_SVv1.largeVidDir('C:\Users\wilke\Desktop\Sam\09-11-2026_Fiber.PMA', 'sham_TrainD1');
-lv2 = FCXD_SVv1.largeVidDir('C:\Users\wilke\Desktop\Sam\09-11-2026_Fiber.PMA\', 'TrainD1');
-lvb = FCXD_SVv1.largeVidDir('X:\Box\[WilkeBox] Sam''s Data\09-11-2026_Fiber.PMA', 'Retr');
+lv = FCXD_SVv1.largeVidDir('C:\Users\me\Data\09-11-2026_Fiber.PMA', 'sham_TrainD1');
+lv2 = FCXD_SVv1.largeVidDir('C:\Users\me\Data\09-11-2026_Fiber.PMA\', 'TrainD1');
+lvb = FCXD_SVv1.largeVidDir('X:\Box\LabData\09-11-2026_Fiber.PMA', 'Retr');
 chk('T34 largeVidDir: <folder holding the experiment>\og_large_vids\<experiment>_og_large_vids\<Day> (dots kept, trailing \ ok, Box the same)', ...
-    strcmp(lv, 'C:\Users\wilke\Desktop\Sam\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\sham_TrainD1') && ...
-    strcmp(lv2, 'C:\Users\wilke\Desktop\Sam\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\TrainD1') && ...
-    strcmp(lvb, 'X:\Box\[WilkeBox] Sam''s Data\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\Retr'), lv);
+    strcmp(lv, 'C:\Users\me\Data\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\sham_TrainD1') && ...
+    strcmp(lv2, 'C:\Users\me\Data\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\TrainD1') && ...
+    strcmp(lvb, 'X:\Box\LabData\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\Retr'), lv);
 % sessionFiles looks in the new place first, then og_raw_vids (v1.6.9-v1.7.2), then the day's og_large_vids
 base = fullfile(o.dir, 't34_layout'); ex = fullfile(base, 'T34exp');
 id = 'T34_sham_TrainD1_SV_Nov21'; sd = fullfile(ex, 'sham_TrainD1', id);

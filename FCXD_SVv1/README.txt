@@ -367,7 +367,7 @@ RUN TAB (called "Live" before v1.4)
 RAW VIDEOS (v1.7.3, Sam 2026-11-21: "i want one og_large_vids folder for all my experiments, and within that a
 folder for the experiment with suffix "_og_large_vids" which has them all in folders seperated by the day")
   The raw .avi goes to <the folder holding the experiment>\og_large_vids\<experiment>_og_large_vids\<Day>\,
-  e.g. Desktop\Sam\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\sham_TrainD1\. Box the same, next to the
+  e.g. D:\Data\og_large_vids\09-11-2026_Fiber.PMA_og_large_vids\sham_TrainD1\. Box the same, next to the
   Box experiment folder ("i want this on box and on the videos recorded to the computers drive"). Older
   places (og_raw_vids in the experiment, v1.6.9-v1.7.2; og_large_vids in a Day folder, before v1.6.9) are
   still looked in, so older sessions keep working. Old videos are moved with

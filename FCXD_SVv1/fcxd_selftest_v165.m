@@ -265,12 +265,12 @@ q2 = app.P.trk.liveOn;
 chk('T26 QuickTrack checkbox before QuickTrack setup: off = no live tracking, no photo or Confirm asked; on again', ...
     q0 && q1 && q2, sprintf('%d %d %d', q0, q1, q2));
 % Copy to Box = Record to (rig bug 2026-11-16: the job "failed" after compressing; the upload copied every file onto itself)
-s1 = FCXD_SVv1.sameOrInside('C:\Users\wilke\Desktop\Sam\TrainD2', 'C:\Users\wilke\Desktop\Sam\TrainD2\');
+s1 = FCXD_SVv1.sameOrInside('C:\Users\me\Data\TrainD2', 'C:\Users\me\Data\TrainD2\');
 s2 = FCXD_SVv1.sameOrInside('C:\Data\Exp\Box', 'C:\Data\Exp');
-s3 = FCXD_SVv1.sameOrInside('C:\Box\Sam''s Data\Exp', 'D:\FCXD_data\Exp');
+s3 = FCXD_SVv1.sameOrInside('C:\Box\LabData\Exp', 'D:\FCXD_data\Exp');
 s4 = FCXD_SVv1.sameOrInside('', 'D:\FCXD_data');
 Ii = fcxd_parse_id('Fib.PMA_01_TrainD2_SV_Nov16');
-d1 = FCXD_SVv1.endsInDay({'C:\Users\wilke\Desktop\Sam\TrainD2', ''}, Ii);
+d1 = FCXD_SVv1.endsInDay({'C:\Users\me\Data\TrainD2', ''}, Ii);
 d2 = FCXD_SVv1.endsInDay({'D:\FCXD_data\09-11-2026_Fiber.PMA', 'C:\Box\Fiber.PMA'}, Ii);
 chk('T26 Launch refuses Copy to Box = Record to (or inside it), and warns when a folder already ends in the ID''s Day', ...
     s1 && s2 && ~s3 && ~s4 && isequal(d1, {'Record to', 'TrainD2'}) && isempty(d2), sprintf('%d %d %d %d | %s', s1, s2, s3, s4, strjoin(d1, ' ')));
