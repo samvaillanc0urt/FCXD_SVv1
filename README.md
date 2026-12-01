@@ -112,7 +112,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 ### 2 · Run tab
 - **Record to** is the experiment folder, and **Copy to Box** is where a copy of each session goes (empty = no copy).
 - **Edit ROIs** draws the zones (Platform, Reward, and Port, as rectangles, ovals, or point by point). They carry over to the next session. Then **Confirm ROIs**, which also takes the empty box photo.
-- **QuickTrack setup** sets the tracking (threshold, animal filter, size, tracking area, mask) and calibrates the 7-cm platform edge to pixels per cm.
+- **QuickTrack setup** sets the tracking (threshold, animal filter, size, tracking area, and mask) and calibrates the 7-cm platform edge to pixels per cm.
 - **Launch Experiment** starts it, and **STOP** ends it safely at any time. During the session the tiles under the camera show time and entries per zone, track length, speed, freezing, and shocks avoided.
 
 ### 3 · Video jobs (right column, in the background)
@@ -156,7 +156,7 @@ What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both ap
 - [Psychtoolbox](http://psychtoolbox.org/) (sound) and the [TDT MATLAB SDK](https://github.com/tdtneuro/TDTMatlabSDK) are separate projects. The small parts the app uses are in `FCXD_SVv1\third_party\`. [ffmpeg](https://ffmpeg.org/) is in the installer only.
 - The Plot tab's behavior definitions follow BK's PMA Lab app and the pma_extractor report in [PMA_Analysis_MATLAB_Scripts](https://github.com/samvaillanc0urt/PMA_Analysis_MATLAB_Scripts).
 
-<!-- TODO before going public: credit BK by name for the PMA Lab behavior definitions, and the authors of the original FCXD_Reward_PMA app. -->
+<!-- TODO before going public, credit BK by name for the PMA Lab behavior definitions, and the authors of the original FCXD_Reward_PMA app. -->
 
 ## License
 [MIT](LICENSE) © 2026 Sam Vaillancourt
