@@ -22,6 +22,11 @@ function f = row_icon(id, zone, period, colour)
 tone = strcmp(period, 'tone');
 if strcmp(id, 'shocks_avoided')
     n = 'PMA_13_shockAvoided';
+% SV, December 5, 2026: I added (Reward, tone - ITI: one row about the reward port, tone or not)
+elseif strcmp(period, 'toneiti')
+    n = 'PMA_5_atRewardPort';
+    if strcmp(id, 'platform_tone_vs_iti'), n = 'PMA_6_onPlatform'; end   % (the same day: the platform's, icon 6)
+%
 else
     switch zone
         case 'platform'

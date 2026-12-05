@@ -44,6 +44,14 @@ classdef FCXD_Plot_SVv1 < handle
     % its own line style with a key in the Mice panel, a click highlights one (his "combine them" of B and C).
     % Hand-off since 2026-11-29: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\HANDOFF.md
     %
+    % SV, December 2, 2026: I added
+    % FCXD_Plot_SVv1.1.0: photometry (Sam: "start thinking about how we will layer fiber photometry data on top of this
+    % behavior data", then "Yes, look B"). A Behavior | Photometry switch in the top bar; the Photometry view (+fphot,
+    % fphot.View) shares the folder, Days, Mice and group colours. It finds the TDT recordings in the experiment folder,
+    % pairs each with its session (same mouse, started within 15 min), lines the clocks up on the tone marks, and uses
+    % Sam's own maths (fit405toSignal, getBehaviorEvents, calc_zall, calculateAUCFromTraceMatrix; dev\check_phot_engine
+    % checks them bit for bit). Plan and mock-ups: FCXD_Plot_SVv1\notes\Photometry in Plot - plan (2026-12-02).md.
+    %
 
     properties (Constant)
         % SV, November 20, 2026: I changed
@@ -82,7 +90,46 @@ classdef FCXD_Plot_SVv1 < handle
         % SV, November 30, 2026: I changed
         % VERSION = '1.0.4 (in progress)'
         % to this (the release build; Sam: "Release + Cajal"):
-        VERSION = '1.0.4 (2026-11-30)'
+        % SV, December 2, 2026: I changed
+        % VERSION = '1.0.4 (2026-11-30)'
+        % to this (FCXD_Plot_SVv1.1.0: the Photometry view, Plot > Behavior | Photometry; Sam: "Yes, look B"):
+        % SV, December 2, 2026: I changed
+        % VERSION = '1.1.0 (in progress)'
+        % to this (the release build; Sam: "Release + Cajal"):
+        % SV, December 3, 2026: I changed
+        % VERSION = '1.1.0 (2026-12-02)'
+        % to this (Sam's epoch icons on the Photometry rows, not released yet):
+        % SV, December 3, 2026: I changed
+        % VERSION = '1.1.1 (in progress)'
+        % to this (Sam: "Release + both", Cajal and Rm C):
+        % SV, December 3, 2026: I changed
+        % VERSION = '1.1.1 (2026-12-03)'
+        % to this (Show each mouse ticked at the start in the Photometry view; not released):
+        % SV, December 4, 2026: I changed
+        % VERSION = '1.1.2 (in progress)'
+        % to this (Sam: "release everything to cajal and Rm C"):
+        % SV, December 4, 2026: I changed
+        % VERSION = '1.1.2 (2026-12-04)'
+        % to this (Hab only = tone + ITI pooled, the day names under the axis, the folder help; not released):
+        % SV, December 5, 2026: I changed
+        % VERSION = '1.1.3 (in progress)'
+        % to this (Sam: "Yes, release", 1.1.3 with TMS, to Cajal and Rm C):
+        % SV, December 5, 2026: I changed
+        % VERSION = '1.1.3 (2026-12-05)'
+        % to this (Sam's ratio plots in the Behavior view, Reward - Platform and Reward tone - ITI; not released):
+        % SV, December 5, 2026: I changed
+        % VERSION = '1.1.4 (in progress)'
+        % to this (Sam: "Yes, release. and to Rm C"):
+        VERSION = '1.1.4 (2026-12-05)'
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        %
+        %
         %
         %
         %
@@ -132,6 +179,11 @@ classdef FCXD_Plot_SVv1 < handle
         % that allows zones goes back to it; zoneRule)
         ZonePick = ''               % the zone Sam last clicked ('' = All zones, 'platform', 'reward')
         ZonePlace = ''              % the last Platform or Reward he clicked (for behaviors that need a zone)
+        %
+        % SV, December 2, 2026: I added (FCXD_Plot_SVv1.1.0, photometry; Sam: "Yes, look B", a second view inside
+        % Plot that shares the folder, Days, Mice and group colours)
+        Mode = 'behavior'           % 'behavior' or 'photometry' (the switch in the top bar)
+        Phot = []                   % fphot.View, the Photometry view
         %
     end
 
@@ -207,6 +259,85 @@ classdef FCXD_Plot_SVv1 < handle
             members = members(keep);
         end
         %
+
+        % SV, December 4, 2026: I added the three functions below (Sam, 2026-12-04: "the same path instructions stuff i
+        % just did in run, we need that here in plot so people understand which folder to point this app at": the Run
+        % tab's folder template, Sam's pick E1 there, and its "?" beside Copy to Box)
+        function s = folderHelpText()
+            % the "?" after Open folder: its hover text and its message box
+            % SV, December 5, 2026: I changed
+            % s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
+            %     'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
+            %     'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
+            %     '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
+            %     'Day folder, next to the session folders. Any name works.'];
+            % to this (+ the TMS day folder, Photometry's TMS events):
+            s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
+                'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
+                'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
+                '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
+                'Day folder, next to the session folders. Any name works. For the TMS events, make a folder whose ' ...
+                'name starts with TMS (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT ' ...
+                'recordings straight into it.'];
+            %
+        end
+
+        function L = folderTemplate()
+            % the template's lines, as the Run tab draws them (Consolas), and the hover text of each
+            a = char(9492);
+            % SV, December 5, 2026: I changed
+            % L = struct('text', { ...
+            %     ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
+            %     [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
+            %     [' ' a ' Experiment ID        one session'], ...
+            %     ['  ' a ' QuickTrack\         the live track'], ...
+            %     [' ' a ' TDT recording        photometry, any name']}, ...
+            %     'tip', { ...
+            %     'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+            %     'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+            %     'One folder per session, named with the whole Experiment ID', ...
+            %     'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
+            %     ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
+            %      'sessions, for the Photometry view. Any name works']});
+            % to this (+ the TMS day folder, Photometry's TMS events):
+            L = struct('text', { ...
+                ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
+                [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
+                [' ' a ' Experiment ID        one session'], ...
+                ['  ' a ' QuickTrack\         the live track'], ...
+                [' ' a ' TDT recording        photometry, any name'], ...
+                [a ' TMS                   the TMS day''s recordings']}, ...
+                'tip', { ...
+                'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+                'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+                'One folder per session, named with the whole Experiment ID', ...
+                'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
+                ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
+                 'sessions, for the Photometry view. Any name works'], ...
+                ['A folder whose name starts with TMS (TMS, TmsD1 ...), with the TMS day''s TDT recordings dropped ' ...
+                 'straight in, for Photometry''s TMS events']});
+            %
+        end
+
+        function [kind, up] = whichFolder(root)
+            % what a picked folder looks like, so a wrong pick can say which folder to open instead:
+            % 'session' (it holds QuickTrack), 'day' (its subfolders do), else 'other'; up = the experiment folder
+            kind = 'other'; up = '';
+            if isempty(root) || ~isfolder(root), return; end
+            if isfolder(fullfile(root, 'QuickTrack'))
+                kind = 'session'; up = fileparts(fileparts(root));
+                return;
+            end
+            s = dir(root);
+            s = s([s.isdir] & ~startsWith({s.name}, '.'));
+            for i = 1:numel(s)
+                if isfolder(fullfile(root, s(i).name, 'QuickTrack'))
+                    kind = 'day'; up = fileparts(root);
+                    return;
+                end
+            end
+        end
+        %
     end
 
     methods
@@ -241,6 +372,9 @@ classdef FCXD_Plot_SVv1 < handle
             if nargin >= 1 && ischar(varargin{1}) && ~strcmp(varargin{1}, '__attach__'), root = varargin{1}; end
             if isempty(root) && isfield(obj.Info, 'dataDir'), root = obj.Info.dataDir; end
             if ~isempty(root) && isfolder(root), obj.openRoot(root); end
+            % SV, December 4, 2026: I added (no folder open yet: the folder template, as in the Run tab)
+            if isempty(obj.E), obj.folderGuide('Open the experiment folder to plot it.'); end
+            %
         end
 
         function delete(obj)
@@ -336,8 +470,36 @@ classdef FCXD_Plot_SVv1 < handle
             for i = 1:numel(obj.U.mice)
                 if any(strcmp(off, obj.U.mice(i).UserData.mouse)), obj.U.mice(i).Value = false; end
             end
+            % SV, December 2, 2026: I added (the Photometry view forgets the last folder; when it is the view shown, it
+            % lists this folder's recordings now, from folder names and Notes.txt only)
+            if ~isempty(obj.Phot)
+                obj.Phot.onRoot();
+                if strcmp(obj.Mode, 'photometry') && ~isempty(obj.E.days), obj.Phot.onShown(); obj.photChanged(); end
+            end
+            %
+            % SV, December 5, 2026: I added (a folder with no PMA days but a TMS day, e.g. an experiment whose first
+            % recordings are the TMS day's: straight to Photometry, TMS train; Sam: "when the dose is over, ill drop the
+            % traces into a tms day folder on box, and i want to be able to plot them immediately")
+            if isempty(obj.E.days) && ~isempty(obj.Phot) && ~isempty(fphot.tms_find(root))
+                obj.Phot.setEvent('tms_train');
+                obj.setMode('photometry');
+                obj.status('No PMA days here, a TMS day: Photometry, TMS train.');
+                return;
+            end
+            %
             if isempty(obj.E.days)
-                delete(obj.U.plotArea.Children);
+                % SV, December 4, 2026: I changed
+                % delete(obj.U.plotArea.Children);
+                % to this (the folder template, and a button for the experiment folder when a Day or session folder
+                % was picked; Sam: "so people understand which folder to point this app at"):
+                [kind, up] = FCXD_Plot_SVv1.whichFolder(root);
+                switch kind
+                    case 'day',     msg = 'This looks like a Day folder. Open the experiment folder above it.';
+                    case 'session', msg = 'This looks like a session folder. Open the experiment folder two levels up.';
+                    otherwise,      msg = 'No Day folders with live QuickTrack data here. Open the experiment folder.';
+                end
+                obj.folderGuide(msg, up);
+                %
                 obj.status('No sessions with live QuickTrack data in this folder (it needs Day folders, e.g. TrainD1).');
                 return;
             end
@@ -348,6 +510,32 @@ classdef FCXD_Plot_SVv1 < handle
             obj.hint('Pick a behavior, the days, bins, and zone, then click Calculate.');
             %
             obj.markStale('');
+        end
+        %
+
+        % SV, December 2, 2026: I added (FCXD_Plot_SVv1.1.0; Sam: "Yes, look B")
+        function setMode(obj, m)
+            % 'behavior' or 'photometry': which view the tab shows. Days and Mice stay; the Behavior panel and the
+            % behaviour plots swap with the Event panel and the photometry plots. Nothing is calculated here.
+            if obj.Calculating, pick(obj.U.mode, obj.Mode); return; end
+            obj.Mode = m;
+            pick(obj.U.mode, m);
+            isP = strcmp(m, 'photometry');
+            obj.U.behPanel.Visible = onOff(~isP);
+            obj.U.right.Visible = onOff(~isP);
+            obj.Phot.U.left.Visible = onOff(isP);
+            obj.Phot.U.right.Visible = onOff(isP);
+            if isP
+                obj.Phot.onShown();
+                obj.photChanged();
+            else
+                obj.U.saveBtn.Enable = onOff(~isempty(obj.V));
+                obj.U.copyBtn.Enable = onOff(~isempty(obj.V));
+                if ~isempty(obj.E)
+                    obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
+                    obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+                end
+            end
         end
         %
 
@@ -639,6 +827,10 @@ classdef FCXD_Plot_SVv1 < handle
             if isempty(mouse) || strcmp(obj.Highlight, mouse), obj.Highlight = ''; else, obj.Highlight = mouse; end
             obj.styleMouseKeys();
             if ~isempty(obj.V), obj.drawOnly(); end
+            % SV, December 4, 2026: I added (Sam: "the function where i can chose individual mice to see is broken in
+            % the photometry section": the Photometry view highlights the same mouse)
+            if ~isempty(obj.Phot) && strcmp(obj.Mode, 'photometry'), obj.Phot.highlightChanged(); end
+            %
         end
 
         function op = drawOpts(obj)
@@ -836,6 +1028,9 @@ classdef FCXD_Plot_SVv1 < handle
         function txt = copyAll(obj, toClipboard)
             % every table of the view, one block each (Copy numbers)
             if nargin < 2, toClipboard = true; end
+            % SV, December 2, 2026: I added (the Photometry view copies its own numbers)
+            if strcmp(obj.Mode, 'photometry') && ~isempty(obj.Phot), txt = obj.Phot.copyText(toClipboard); return; end
+            %
             txt = '';
             for k = 1:size(obj.TableKeys, 1)
                 txt = [txt, obj.tableText(k), newline]; %#ok<AGROW>
@@ -916,10 +1111,30 @@ classdef FCXD_Plot_SVv1 < handle
             % top = uigridlayout(g, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
             % top.ColumnWidth = {110, '1x', 30, 120, 86, 110, 110, 170};
             % to this (the Day menu leaves the top bar for the Days panel on the left, Sam's pick A):
-            top = uigridlayout(g, [1 6], 'Padding', 0, 'ColumnSpacing', 8);
-            top.ColumnWidth = {110, '1x', 86, 110, 110, 170};
+            % SV, December 2, 2026: I changed
+            % top = uigridlayout(g, [1 6], 'Padding', 0, 'ColumnSpacing', 8);
+            % top.ColumnWidth = {110, '1x', 86, 110, 110, 170};
+            % to this (+ the Behavior | Photometry switch after Open folder, Sam's look B):
+            % SV, December 4, 2026: I changed
+            % top = uigridlayout(g, [1 7], 'Padding', 0, 'ColumnSpacing', 8);
+            % top.ColumnWidth = {110, 206, '1x', 86, 110, 110, 170};
+            % to this (+ a "?" after Open folder, as the Run tab's beside Copy to Box):
+            top = uigridlayout(g, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
+            top.ColumnWidth = {110, 22, 206, '1x', 86, 110, 110, 170};
+            %
+            %
             %
             uibutton(top, 'Text', 'Open folder...', 'ButtonPushedFcn', @(~, ~) obj.pickRoot());
+            % SV, December 4, 2026: I added (Sam, 2026-12-04: "the same path instructions stuff i just did in run, we need
+            % that here in plot so people understand which folder to point this app at": the text on hover, and in a
+            % message box on a click)
+            obj.U.folderHelp = uibutton(top, 'Text', '?', 'FontSize', 11, 'FontWeight', 'bold', ...
+                'Tooltip', FCXD_Plot_SVv1.folderHelpText(), 'ButtonPushedFcn', @(~, ~) obj.showFolderHelp());
+            %
+            % SV, December 2, 2026: I added (the switch; the Photometry view is built at the end of build)
+            obj.U.mode = segmented(top, {'Behavior', 'Photometry'}, {'behavior', 'photometry'}, 100, ...
+                @(v) obj.setMode(v));
+            %
             obj.U.path = uilabel(top, 'Text', '', 'FontColor', muted);
             % SV, November 29, 2026: I changed
             % uilabel(top, 'Text', 'Day', 'FontWeight', 'bold', 'HorizontalAlignment', 'right');
@@ -954,6 +1169,7 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.left = left;
             %
             bp = uipanel(left, 'Title', 'Behavior', 'FontWeight', 'bold');
+            obj.U.behPanel = bp;                         % SV, December 2, 2026: I added (hidden in the Photometry view)
             % SV, November 20, 2026: I changed
             % bg = uigridlayout(bp, [2 1], 'Padding', [4 4 4 4], 'RowSpacing', 2);
             % bg.RowHeight = {'1x', 16};
@@ -1065,6 +1281,62 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.plotArea.AutoResizeChildren = 'off';
             obj.U.plotArea.SizeChangedFcn = @(~, ~) obj.relabel();
             obj.syncControls();
+            % SV, December 2, 2026: I added (FCXD_Plot_SVv1.1.0: the Photometry view in the same two cells, hidden until
+            % the switch says Photometry; the grids are trimmed back to their own rows afterwards, since a component
+            % added to a full grid makes it grow)
+            obj.Phot = fphot.View(obj.photHost(), left, [1 1], body, [1 2]);
+            left.RowHeight = left.RowHeight(1:3);
+            body.RowHeight = body.RowHeight(1);
+            %
+        end
+        %
+        % SV, December 2, 2026: I added the three methods below (the Photometry view).
+        function h = photHost(obj)
+            % what the Photometry view may ask the shell for (it shares the folder, Days, Mice and group colours)
+            % SV, December 3, 2026: I changed
+            % h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+            %     'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+            %     'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+            %     'changed', @() obj.photChanged());
+            % to this (+ the icon colour, so the Photometry rows' icons match the Behavior view's):
+            % SV, December 3, 2026: I changed
+            % h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+            %     'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+            %     'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+            %     'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour);
+            % to this (+ the settings folder, where the Photometry Y axis boxes are kept, like the Behavior Y max):
+            % SV, December 4, 2026: I changed
+            % h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+            %     'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+            %     'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+            %     'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
+            %     'settingsDir', @() obj.SettingsDir);
+            % to this (+ the Silent tones box: Hab only pools the entries and exits, Sam 2026-12-04):
+            h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+                'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+                'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+                'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
+                'settingsDir', @() obj.SettingsDir, 'silentHab', @() logical(obj.Sel.silentHab), ...
+                'highlight', @() obj.Highlight);
+            %
+            %
+            %
+        end
+
+        function photChanged(obj)
+            % the Photometry view drew or found something: Save figure, Copy numbers and Notes follow it
+            if ~strcmp(obj.Mode, 'photometry') || isempty(obj.Phot), return; end
+            obj.U.saveBtn.Enable = onOff(obj.Phot.hasPlot());
+            obj.U.copyBtn.Enable = onOff(obj.Phot.hasPlot());
+            n = numel(obj.allNotes());
+            obj.U.notesBtn.Text = sprintf('Notes (%d)', n);
+            obj.U.notesBtn.Enable = onOff(n > 0);
+        end
+
+        function c = allNotes(obj)
+            c = cell(0, 1);
+            if ~isempty(obj.E) && isfield(obj.E, 'notes'), c = obj.E.notes(:); end
+            if ~isempty(obj.Phot), c = [c; obj.Phot.Notes(:)]; end
         end
         %
 
@@ -1169,11 +1441,21 @@ classdef FCXD_Plot_SVv1 < handle
             % to this (+ Sam's two boxes under the days, his pick A: "Silent tones during habituation" and the Hab
             % baseline band, both ticked by default; syncControls greys out the one that changes nothing):
             g.RowHeight = [g.RowHeight, {22, 22}];
+            % SV, December 4, 2026: I changed
+            % obj.U.silentBox = uicheckbox(g, 'Text', 'Silent tones during habituation', 'Value', obj.Sel.silentHab, ...
+            %     'Tooltip', ['Habituation tones are set but silent. Ticked: on habituation days the percent, per-minute ' ...
+            %     'and speed behaviors pool each tone with the ITI after it (the same number in both rows), and counts ' ...
+            %     'and times keep the silent tone windows and ITIs apart, marked'], ...
+            %     'ValueChangedFcn', @(s, ~) obj.setView('silentHab', s.Value));
+            % to this (Sam, 2026-12-04: with only habituation days ticked, every behavior and the Photometry entries
+            % and exits pool each silent tone with its ITI in one row; the Photometry view follows the box too):
             obj.U.silentBox = uicheckbox(g, 'Text', 'Silent tones during habituation', 'Value', obj.Sel.silentHab, ...
-                'Tooltip', ['Habituation tones are set but silent. Ticked: on habituation days the percent, per-minute ' ...
-                'and speed behaviors pool each tone with the ITI after it (the same number in both rows), and counts ' ...
-                'and times keep the silent tone windows and ITIs apart, marked'], ...
-                'ValueChangedFcn', @(s, ~) obj.setView('silentHab', s.Value));
+                'Tooltip', ['Habituation tones are set but silent. Ticked, with only habituation days ticked, every ' ...
+                'behavior pools each silent tone with the ITI after it in one row (Photometry, the entries and exits ' ...
+                'too). With other days ticked as well, the percent, per-minute, and speed behaviors pool them on the ' ...
+                'habituation days (the same number in both rows), and counts and times keep them apart'], ...
+                'ValueChangedFcn', @(s, ~) obj.onSilentBox(s.Value));
+            %
             obj.U.silentBox.Layout.Row = nRows + 2; obj.U.silentBox.Layout.Column = [1 2];
             obj.U.bandBox = uicheckbox(g, 'Text', 'Hab baseline band', 'Value', obj.Sel.habBand, ...
                 'Tooltip', ['The habituation days'' mean (SEM band, dashed line) behind the other days, worked out ' ...
@@ -1199,6 +1481,14 @@ classdef FCXD_Plot_SVv1 < handle
                 any(~startsWith(lower(days), 'hab')) && (logical(obj.Sel.silentHab) || ~habTicked);
         end
 
+        % SV, December 4, 2026: I added (Sam, 2026-12-04: Hab only = tone + ITI pooled, one row; fplot.view_data habOnly)
+        function tf = habOnlyView(obj)
+            % only Hab days ticked and Silent tones during habituation ticked
+            days = obj.viewDays();
+            tf = ~isempty(days) && all(startsWith(lower(days), 'hab')) && logical(obj.Sel.silentHab);
+        end
+        %
+
         function syncHabBoxes(obj)
             % the boxes show Sel; one that changes nothing for the days ticked is greyed out
             if ~isfield(obj.U, 'silentBox') || ~isvalid(obj.U.silentBox), return; end
@@ -1214,15 +1504,24 @@ classdef FCXD_Plot_SVv1 < handle
         end
         %
 
+        % SV, December 4, 2026: I added (the Silent tones box changes the Photometry view's Hab-only rows too)
+        function onSilentBox(obj, v)
+            obj.setView('silentHab', v);
+            if ~isempty(obj.Phot), obj.Phot.selectionChanged(); end
+        end
+        %
+
         function onDayBox(obj)
             % a day's box: the ticked days, in experiment order (Calculate lights, or a view calculated before comes back)
             b = obj.U.dayBoxes;
             obj.setView('days', arrayfun(@(c) c.UserData, b([b.Value]), 'UniformOutput', false));
+            if ~isempty(obj.Phot), obj.Phot.selectionChanged(); end   % SV, December 2, 2026: I added
         end
 
         function onDayQuick(obj, target)
             % Hab / Conflict / All tick a group of days (the old menu's names); None unticks every day
             if iscell(target), obj.setView('days', target); else, obj.setView('day', target); end
+            if ~isempty(obj.Phot), obj.Phot.selectionChanged(); end   % SV, December 2, 2026: I added
         end
 
         function [days, label] = resolveDay(obj, x)
@@ -1462,6 +1761,7 @@ classdef FCXD_Plot_SVv1 < handle
             % to this (these mice calculated before: that view is shown again, no Calculate)
             if obj.Calculating || ~obj.showCalculated(), obj.markStale(''); end
             %
+            if ~isempty(obj.Phot), obj.Phot.selectionChanged(); end   % SV, December 2, 2026: I added
         end
 
         function buildProgress(obj)
@@ -1676,6 +1976,53 @@ classdef FCXD_Plot_SVv1 < handle
             uilabel(hg, 'Text', msg, 'FontSize', 14, 'FontColor', [0.42 0.45 0.50], 'HorizontalAlignment', 'center');
         end
 
+        % SV, December 4, 2026: I added the two functions below (Sam: "so people understand which folder to point this
+        % app at"; the Run tab's folder template)
+        function folderGuide(obj, msg, up)
+            % the empty plot area before a folder is open, or after a pick with no Day folders: the message, the folder
+            % template (each line's full text on hover), and, when the pick was a Day or session folder, a button that
+            % opens the experiment folder above it
+            if nargin < 3, up = ''; end
+            muted = [0.42 0.45 0.50];
+            delete(obj.U.plotArea.Children);
+            obj.H = [];
+            hg = uigridlayout(obj.U.plotArea, [5 3], 'RowSpacing', 8);
+            % SV, December 5, 2026: I changed
+            % hg.RowHeight = {'1x', 24, 132, 28 * ~isempty(up), '1x'};
+            % to this (the box fits the template's lines, 6 since the TMS folder line):
+            L = FCXD_Plot_SVv1.folderTemplate();
+            hg.RowHeight = {'1x', 24, 17 * (numel(L) + 2) + 13, 28 * ~isempty(up), '1x'};
+            %
+            hg.ColumnWidth = {'1x', 460, '1x'};
+            h = uilabel(hg, 'Text', msg, 'FontSize', 14, 'FontColor', muted, 'HorizontalAlignment', 'center');
+            h.Layout.Row = 2; h.Layout.Column = [1 3];
+            bx = uigridlayout(hg, [numel(L) + 2, 1], 'Padding', [10 6 10 6], 'RowSpacing', 0);
+            bx.RowHeight = repmat({17}, 1, numel(L) + 2);
+            bx.BackgroundColor = [0.965 0.965 0.965];
+            bx.Layout.Row = 3; bx.Layout.Column = 2;
+            uilabel(bx, 'Text', 'Folder template', 'FontSize', 10, 'FontWeight', 'bold', 'FontColor', muted);
+            for k = 1:numel(L)
+                c = [0.2 0.2 0.2]; w = 'normal';
+                if k == 1, c = [0.549 0.416 0.184]; w = 'bold'; end          % the folder to open, in Cajal Brown
+                uilabel(bx, 'Text', L(k).text, 'FontName', 'Consolas', 'FontSize', 11, 'FontColor', c, ...
+                    'FontWeight', w, 'Tooltip', L(k).tip);
+            end
+            uilabel(bx, 'Text', 'FCXD makes everything under the top folder from the Experiment ID.', 'FontSize', 10, ...
+                'FontColor', muted);
+            if ~isempty(up)
+                [~, nm, ex] = fileparts(up);
+                b = uibutton(hg, 'Text', sprintf('Open %s', [nm ex]), 'Tooltip', up, ...
+                    'ButtonPushedFcn', @(~, ~) obj.openRoot(up));
+                b.Layout.Row = 4; b.Layout.Column = 2;
+            end
+        end
+
+        function showFolderHelp(obj)
+            % the "?" after Open folder: the same words in a message box
+            uialert(obj.Fig, FCXD_Plot_SVv1.folderHelpText(), 'Which folder to open', 'Icon', 'info');
+        end
+        %
+
         function days = viewDays(obj)
             % SV, November 21, 2026: I changed
             % if strcmp(obj.Sel.day, 'All days') || isempty(obj.Sel.day), days = obj.E.days;
@@ -1720,6 +2067,9 @@ classdef FCXD_Plot_SVv1 < handle
                 return;
             end
             if isempty(obj.E) || strcmp(obj.ZonePick, '*'), return; end
+            % SV, December 4, 2026: I added (Hab only: All zones picked = Platform and Reward as rows, kept)
+            if isempty(obj.ZonePick) && obj.habOnlyView(), obj.Sel.zone = ''; return; end
+            %
             avail = obj.zonesInData();
             z = obj.ZonePick;
             if ~any(strcmp(avail, z)), z = obj.ZonePlace; end
@@ -1792,7 +2142,12 @@ classdef FCXD_Plot_SVv1 < handle
             b(1).Enable = onOff(~locked && (isempty(obj.E) || any(strcmp(avail, 'platform'))));
             b(2).Enable = onOff(~locked && (isempty(obj.E) || any(strcmp(avail, 'reward'))));
             %
-            b(3).Enable = onOff(isempty(it) || ~it.needsZone);
+            % SV, December 4, 2026: I changed
+            % b(3).Enable = onOff(isempty(it) || ~it.needsZone);
+            % to this (Hab only: All zones shows Platform and Reward as rows, so a behavior that needs a zone can pick it,
+            % Sam: "you can show platform and reward ROIs at the same time"):
+            b(3).Enable = onOff(isempty(it) || ~it.needsZone || obj.habOnlyView());
+            %
             %
         end
 
@@ -1800,7 +2155,11 @@ classdef FCXD_Plot_SVv1 < handle
             % one zone: numbers under the plots (A, C); every zone: on the right (B)
             r = obj.U.right;
             show = obj.Sel.showTable;                    % hidden: the plots take the room (Sam, 2026-11-20)
-            if numel(obj.V.zones) == 1
+            % SV, December 4, 2026: I changed
+            % if numel(obj.V.zones) == 1
+            % to this (Hab only with zones as rows has bars too, so its numbers go under the plots, as for one zone):
+            if numel(obj.V.zones) == 1 || numel(obj.V.periods) == 1
+            %
                 r.RowHeight = {30, '1x', 235 * show};
                 r.ColumnWidth = {'1x', 0};
                 obj.U.plotArea.Layout.Row = 2; obj.U.plotArea.Layout.Column = [1 2];
@@ -1830,18 +2189,45 @@ classdef FCXD_Plot_SVv1 < handle
         function fillTableMenu(obj)
             vw = obj.V;
             keys = zeros(0, 3); items = {};
+            % SV, December 5, 2026: I added (Sam's paired items, Platform vs Reward and Reward, tone vs ITI: their tables
+            % are the two numbers per mouse and day, key type 3, tableFor)
+            if isfield(vw.item, 'paired') && vw.item.paired && isfield(vw.P, 'pair') && ~isempty(vw.P(1).pair)
+                for p = 1:numel(vw.periods)
+                    keys(end + 1, :) = [1 p 3]; %#ok<AGROW>
+                    items{end + 1} = sprintf('%s · %s and %s (per day)', periodText(vw.periods{p}), ...
+                        vw.P(1, p).pair.names{:}); %#ok<AGROW>
+                end
+                old = obj.U.tableWhich.Value;
+                obj.TableKeys = keys;
+                obj.U.tableWhich.Items = items;
+                if any(strcmp(items, old)), obj.U.tableWhich.Value = old; else, obj.U.tableWhich.Value = items{1}; end
+                return;
+            end
+            %
             for z = 1:numel(vw.zones)
                 for p = 1:numel(vw.periods)
                     keys(end + 1, :) = [z p 1]; %#ok<AGROW>
                     items{end + 1} = sprintf('%s · %s', zoneText(vw.zones{z}), periodText(vw.periods{p})); %#ok<AGROW>
                 end
             end
-            if numel(vw.zones) == 1
-                for p = 1:numel(vw.periods)
-                    keys(end + 1, :) = [1 p 2]; %#ok<AGROW>
-                    items{end + 1} = sprintf('%s · %s · bars (per day)', zoneText(vw.zones{1}), periodText(vw.periods{p})); %#ok<AGROW>
+            % SV, December 4, 2026: I changed
+            % if numel(vw.zones) == 1
+            %     for p = 1:numel(vw.periods)
+            %         keys(end + 1, :) = [1 p 2]; %#ok<AGROW>
+            %         items{end + 1} = sprintf('%s · %s · bars (per day)', zoneText(vw.zones{1}), periodText(vw.periods{p})); %#ok<AGROW>
+            %     end
+            % end
+            % to this (Hab only with zones as rows: each zone has its bars too):
+            if numel(vw.zones) == 1 || numel(vw.periods) == 1
+                for z = 1:numel(vw.zones)
+                    for p = 1:numel(vw.periods)
+                        keys(end + 1, :) = [z p 2]; %#ok<AGROW>
+                        items{end + 1} = sprintf('%s · %s · bars (per day)', zoneText(vw.zones{z}), ...
+                            periodText(vw.periods{p})); %#ok<AGROW>
+                    end
                 end
             end
+            %
             old = obj.U.tableWhich.Value;
             obj.TableKeys = keys;
             obj.U.tableWhich.Items = items;
@@ -1869,7 +2255,18 @@ classdef FCXD_Plot_SVv1 < handle
                 dayTxt = 'All days';
             end
             %
-            if key(3) == 1
+            % SV, December 5, 2026: I changed
+            % if key(3) == 1
+            % to this (+ key type 3, a paired item's two numbers per mouse and day, below):
+            if key(3) == 3
+                T = []; cols = {};
+                for d = 1:numel(vw.days)
+                    T = [T, pan.pair.a(:, d), pan.pair.b(:, d)]; %#ok<AGROW>
+                    cols = [cols, strcat(vw.short{d}, {' '}, pan.pair.names)]; %#ok<AGROW>
+                end
+                what = 'mean over each day''s tones';
+            elseif key(3) == 1
+            %
                 T = []; cols = {};
                 for d = 1:numel(vw.days)
                     T = [T, pan.day{d}.M]; %#ok<AGROW>
@@ -1898,6 +2295,7 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.table.ColumnName = [{'Mouse'}, cols];
             w = 54;
             if numel(obj.V.days) > 1, w = 84; end        % full day names in the headers (TrainD1 1-3)
+            if obj.TableKeys(obj.whichTable(), 3) == 3, w = 118; end   % SV, December 5, 2026: I added (TrainD1 Platform)
             obj.U.table.ColumnWidth = [{110}, repmat({w}, 1, numel(cols))];
             obj.U.tableTitle.Text = title;
         end
@@ -1922,6 +2320,7 @@ classdef FCXD_Plot_SVv1 < handle
         end
 
         function pickSave(obj)
+            if strcmp(obj.Mode, 'photometry') && ~isempty(obj.Phot), obj.Phot.pickSave(); return; end   % SV, December 2, 2026: I added
             vw = obj.V;
             if numel(vw.days) == 1, d = vw.days{1}; else, d = 'AllDays'; end
             z = 'EveryZone';
@@ -1936,13 +2335,28 @@ classdef FCXD_Plot_SVv1 < handle
 
         function relabel(obj)
             if ~isvalid(obj) || isempty(obj.H) || ~isstruct(obj.H) || ~all(isgraphics(obj.H.ax(:))), return; end
+            % SV, December 2, 2026: I added (the half-second relabel timer could fire while the window was being
+            % closed and print "Invalid superclass name" from drawnow: 40 times in the 1.1.0 release checks, which
+            % close windows right after drawing. A window going away needs no labels)
+            if isempty(obj.Fig) || ~isvalid(obj.Fig) || strcmp(obj.Fig.BeingDeleted, 'on'), return; end
+            %
             fplot.day_labels(obj.H.ax);
         end
 
+        % SV, December 2, 2026: I changed
+        % function showNotes(obj)
+        %     if isempty(obj.E) || isempty(obj.E.notes), return; end
+        %     uialert(obj.Fig, strjoin(obj.E.notes, newline), 'Notes about this experiment', 'Icon', 'info');
+        % end
+        % to this (+ the Photometry view's notes: recordings not used, sessions left out, in that view):
         function showNotes(obj)
-            if isempty(obj.E) || isempty(obj.E.notes), return; end
-            uialert(obj.Fig, strjoin(obj.E.notes, newline), 'Notes about this experiment', 'Icon', 'info');
+            c = {};
+            if ~isempty(obj.E), c = obj.E.notes(:); end
+            if strcmp(obj.Mode, 'photometry'), c = obj.allNotes(); end
+            if isempty(c), return; end
+            uialert(obj.Fig, strjoin(c, newline), 'Notes about this experiment', 'Icon', 'info');
         end
+        %
         %
     end
 end
@@ -2021,9 +2435,22 @@ switch z
 end
 end
 
+% SV, December 4, 2026: I changed
+% function s = periodText(p)
+% if strcmp(p, 'tone'), s = 'Tone ON'; else, s = 'Tone OFF'; end
+% end
+% to this (+ 'pooled': Hab only, each silent tone with the ITI after it):
+% SV, December 5, 2026: I changed the function below (+ 'toneiti', Reward, tone - ITI and its paired item: one row)
 function s = periodText(p)
-if strcmp(p, 'tone'), s = 'Tone ON'; else, s = 'Tone OFF'; end
+switch p
+    case 'tone',    s = 'Tone ON';
+    case 'pooled',  s = 'Tone + ITI';
+    case 'toneiti', s = ['Tone ' char(8722) ' ITI'];
+    otherwise,      s = 'Tone OFF';
 end
+end
+%
+%
 
 function s = binText(b)
 switch b

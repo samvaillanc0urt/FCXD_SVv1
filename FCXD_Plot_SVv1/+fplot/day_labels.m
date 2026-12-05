@@ -21,7 +21,12 @@ for i = 1:numel(axs)
     if ip(3) <= 0 || ip(4) <= 0, continue; end
     yl = ax.YLim; xl = ax.XLim;
     py = diff(yl) / ip(4); px = diff(xl) / ip(3);
-    y = yl(1) - 19 * py;
+    % SV, December 4, 2026: I changed
+    % y = yl(1) - 19 * py;
+    % to this (Sam: "fix the x-axis label formatting". At 19 px the day name touched the middle bin's tick label, e.g.
+    % "4-6" sat on "HabD1", on Cajal and on the rig: 9 pt tick labels end about 20 px under the axis):
+    y = yl(1) - 27 * py;
+    %
     for d = 1:numel(u.mid)
         if isnan(u.mid(d)), continue; end
         th = text(ax, u.mid(d), y, u.days{d}, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', ...

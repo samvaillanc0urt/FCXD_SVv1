@@ -27,20 +27,19 @@ This folder is never edited. A fix = a new version number.
 The rig syncs from here: My Projects\FCXD Pipeline\FCXD_SVv1\dev\sync_installed\sync_to_installed.ps1
 ```
 
-## FCXD_Plot_SVv1 1.0.4 (2026-11-30)
+## FCXD_Plot_SVv1 1.1.4 (2026-12-05)
 
 ```
-version:   1.0.4 (2026-11-30)
-released:  2026-11-30 16:57
-checks:    174/174 R2020b (release_1.0.4_2020b.log), checkcode 0
-installed_check: pass R2020b, R2026a (plot_install_check 7/7 each, beside core v1.7.4)
-sha256:    8d174b074b08a4b8da17ec120c81b2582fea6fb7e5fccfd234bff363dbe66f22
-bytes:     900096
+version:   1.1.4 (2026-12-05)
+released:  2026-12-05 13:55
+checks:    329/329 R2020b (release_1.1.4_2020b.log, now with check_preference 16/16); check_phot_conflict 8/8; checkcode 0
+installed_check: plot_install_check 7/7 R2020b (core 1.7.4, 1.7.5); phot_in_core_check 4/4 R2020b (1.7.4, 1.7.5); R2026a not run (its -batch in-core check stalls on Cajal since 12-04)
+sha256:    eb975f7cccddca88acc61c8abe97b998bff71d2897038d6f12231e0b5e8c7299
+bytes:     3778570
 new:
-  - Zone buttons per behavior (Sam picked look A, greyed out): Time to first freeze, Speed, Distance, Pokes and Rewards (# and #/min), and Shocks avoided are All zones only, with Platform and Reward greyed
-  - The tab keeps the zone you last picked and shows it again on the next behavior that allows it
-  - How it is calculated says why the buttons are greyed
-  - Dev checks follow the D: move to D:\FCXD_App_Development; new check_zone_rules
+  - Behavior: a PREFERENCE section, five pages. Platform vs reward (%) and Place preference (%), the reward zone minus the platform (Gongwer et al. 2026 Cell Fig 1K-L, Sam's pma_extractor_SVv12 Reward Preference)
+  - Behavior: Reward, tone vs ITI (%), Tone preference (%) (reward zone in each tone minus in its ITI), and Platform, tone vs ITI (%)
+  - Behavior: the paired pages show two bars per day and group with a line per mouse, and Show numbers lists both numbers; the preferences have a y axis below 0 with a 0 line, Y max caps both ends
 
 This folder is never edited. A fix = a new version number.
 Install: double-click FCXD_Plot_SVv1.mlappinstall (MATLAB R2020b or later). FCXD_SVv1 v1.7.0+ then shows a Plot tab.

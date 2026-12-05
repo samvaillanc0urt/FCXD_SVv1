@@ -39,9 +39,17 @@ for i = 1:numel(top)
     if isempty(tok), continue; end
     sub = dir(fullfile(root, top(i).name));
     sub = sub([sub.isdir] & ~startsWith({sub.name}, {'.', '_'}));
+    % SV, December 2, 2026: I changed
+    % for j = 1:numel(sub)
+    %     cand(end + 1, :) = {fullfile(sub(j).folder, sub(j).name), tok{1}}; %#ok<AGROW>
+    % end
+    % to this (a TDT recording dropped next to the session folders, as Sam did on 2026-12-02, is not a session: Notes
+    % listed each one as "no live QuickTrack data". The Photometry view finds them, fphot.find_blocks):
     for j = 1:numel(sub)
+        if ~isempty(dir(fullfile(sub(j).folder, sub(j).name, '*.tsq'))), continue; end
         cand(end + 1, :) = {fullfile(sub(j).folder, sub(j).name), tok{1}}; %#ok<AGROW>
     end
+    %
 end
 % SV, November 20, 2026: I added (list only / chosen days)
 if iscell(onlyDays) && ~isempty(cand), cand = cand(ismember(lower(cand(:, 2)), lower(onlyDays)), :); end

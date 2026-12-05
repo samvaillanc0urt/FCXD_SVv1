@@ -19,6 +19,29 @@ function [T, mice, Wt] = per_tone(runs, id, period, zone)
 % SV, November 20, 2026: I added this file.
 
 if nargin < 4, zone = ''; end
+% SV, December 5, 2026: I added (Sam's "ratio of proportion of time in reward during tone versus ITI", as a difference
+% like Reward - Platform: for each tone, % of the tone in the reward zone minus % of the ITI after it in the reward zone;
+% the period asked for is ignored, the row is 'toneiti')
+% SV, December 5, 2026: I added (the paired items: their per-tone number is the difference they stand behind)
+switch id
+    case 'platform_vs_reward', id = 'reward_pref';
+    case 'reward_tone_vs_iti', id = 'reward_tone_iti';
+    case 'platform_tone_vs_iti', id = 'platform_tone_iti';   % (+ the platform's, Sam "what about Platform, tone vs ITI")
+end
+%
+% (the same day: + 'platform_tone_iti', the same on the platform; was if strcmp(id, 'reward_tone_iti'), the zone 'reward')
+if any(strcmp(id, {'reward_tone_iti', 'platform_tone_iti'}))
+    z = 'reward';
+    if strcmp(id, 'platform_tone_iti'), z = 'platform'; end
+    [Tt, mice] = fplot.per_tone(runs, 'zone_time', 'tone', z);
+    Ti = fplot.per_tone(runs, 'zone_time', 'iti', z);
+    n = max(size(Tt, 2), size(Ti, 2));
+    Tt(:, end + 1:n) = NaN; Ti(:, end + 1:n) = NaN;
+    T = Tt - Ti;
+    Wt = [];
+    return;
+end
+%
 nT = max([0, arrayfun(@(r) size(r.tones, 1), runs)]);
 mice = arrayfun(@(r) r.mouse, runs, 'UniformOutput', false);
 T = NaN(numel(runs), nT);

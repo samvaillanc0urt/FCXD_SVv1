@@ -49,20 +49,54 @@ nZ = numel(V.zones); nP = numel(V.periods); nD = numel(V.days);
 it = V.item;
 yLab = sprintf('%s (%s)', it.name, it.unit);
 H = struct('grid', [], 'ax', gobjects(nZ, nP), 'bars', gobjects(0));
-if nZ == 1
-    g = uigridlayout(parent, [nP + 1, 3]);
-    g.RowHeight = [{20}, repmat({'1x'}, 1, nP)];
-    % SV, November 20, 2026: I changed
-    % g.ColumnWidth = {118, '1x', 90 + 46 * nD};
-    % to this (full day names under the bars, e.g. TrainD1, need more room):
-    g.ColumnWidth = {118, '1x', 90 + 62 * nD};
+% SV, December 4, 2026: I changed
+% if nZ == 1
+%     g = uigridlayout(parent, [nP + 1, 3]);
+%     g.RowHeight = [{20}, repmat({'1x'}, 1, nP)];
+%     % SV, November 20, 2026: I changed
+%     % g.ColumnWidth = {118, '1x', 90 + 46 * nD};
+%     % to this (full day names under the bars, e.g. TrainD1, need more room):
+%     g.ColumnWidth = {118, '1x', 90 + 62 * nD};
+%     %
+%     H.bars = gobjects(1, nP);
+% else
+%     g = uigridlayout(parent, [nZ + 2, nP + 1]);
+%     g.RowHeight = [{20, 20}, repmat({'1x'}, 1, nZ)];
+%     g.ColumnWidth = [{118}, repmat({'1x'}, 1, nP)];
+% end
+% to this (Sam, 2026-12-04, Hab only: one pooled period, so several zones become the rows, each with its bars, and a
+% banner row under the header says the tones and ITIs are pooled):
+byZone = nZ > 1 && nP == 1;
+nRows = nP;
+if byZone, nRows = nZ; end
+habOnly = isfield(V, 'habOnly') && V.habOnly;
+% SV, December 5, 2026: I added (Sam's paired items, Platform vs Reward and Reward, tone vs ITI: their paired bars across
+% the width. First built that day as a third panel in the difference items' rows, his look A; then "this time and zone
+% percent plots that we just added should have their own tab because their units are different", so they are their
+% own menu items and a difference item is timecourse | bars as before)
+paired = isfield(it, 'paired') && it.paired && hasPair(V) && (nZ == 1 || byZone);
+%
+if nZ == 1 || byZone
+    % SV, December 5, 2026: I changed
+    % g = uigridlayout(parent, [nRows + 1 + habOnly, 3]);
+    % g.RowHeight = [{20}, repmat({24}, 1, habOnly), repmat({'1x'}, 1, nRows)];
+    % g.ColumnWidth = {118, '1x', 90 + 62 * nD};
+    % to this (a paired item: two columns, its bars across the width):
+    g = uigridlayout(parent, [nRows + 1 + habOnly, 3 - paired]);
+    g.RowHeight = [{20}, repmat({24}, 1, habOnly), repmat({'1x'}, 1, nRows)];
+    if paired
+        g.ColumnWidth = {118, '1x'};
+    else
+        g.ColumnWidth = {118, '1x', 90 + 62 * nD};
+    end
     %
-    H.bars = gobjects(1, nP);
+    H.bars = gobjects(1, nRows);
 else
     g = uigridlayout(parent, [nZ + 2, nP + 1]);
     g.RowHeight = [{20, 20}, repmat({'1x'}, 1, nZ)];
     g.ColumnWidth = [{118}, repmat({'1x'}, 1, nP)];
 end
+%
 g.Padding = [2 2 2 2]; g.RowSpacing = 4; g.ColumnSpacing = 6;
 H.grid = g;
 
@@ -70,33 +104,89 @@ H.grid = g;
 hd = uigridlayout(g, [1 2], 'Padding', 0, 'ColumnSpacing', 12);
 hd.Layout.Row = 1; hd.Layout.Column = [1 numel(g.ColumnWidth)];
 hd.ColumnWidth = {'1x', 'fit'};
+% SV, December 4, 2026: I changed
+% if nZ == 1
+%     t = sprintf('%s  ·  %s', zoneName(V.zones{1}), zoneSub(it, V.zones{1}));
+%     label(hd, 1, 1, t, 'bold', zoneColour(V.zones{1}), 'left');
+% else
+%     label(hd, 1, 1, sprintf('Every zone  ·  %s', lower(it.name)), 'bold', [0 0 0], 'left');
+%     for p = 1:nP
+%         t = periodName(V.periods{p});
+%         if strcmp(V.periods{p}, 'iti'), t = [t ' (ITI)']; end %#ok<AGROW>
+%         label(g, 2, p + 1, t, 'bold', [0 0 0], 'center');
+%     end
+% end
+% to this (zones as rows have no Tone ON | Tone OFF column titles):
 if nZ == 1
     t = sprintf('%s  ·  %s', zoneName(V.zones{1}), zoneSub(it, V.zones{1}));
     label(hd, 1, 1, t, 'bold', zoneColour(V.zones{1}), 'left');
 else
     label(hd, 1, 1, sprintf('Every zone  ·  %s', lower(it.name)), 'bold', [0 0 0], 'left');
-    for p = 1:nP
+    for p = 1:nP * ~byZone
         t = periodName(V.periods{p});
         if strcmp(V.periods{p}, 'iti'), t = [t ' (ITI)']; end %#ok<AGROW>
         label(g, 2, p + 1, t, 'bold', [0 0 0], 'center');
     end
 end
+%
 groupLegend(hd, 1, 2, V);
-r0 = 1 + (nZ > 1);                             % rows above the first panel row
+% SV, December 4, 2026: I changed
+% r0 = 1 + (nZ > 1);                             % rows above the first panel row
+% to this (+ the banner row; no column titles for zones as rows):
+r0 = 1 + (nZ > 1 && ~byZone) + habOnly;        % rows above the first panel row
+if habOnly
+    bn = uilabel(g, 'Text', habBanner(), 'FontWeight', 'bold', 'FontColor', BROWN, ...
+        'BackgroundColor', [0.984 0.949 0.871], 'Tag', 'habBanner');
+    bn.Layout.Row = 2; bn.Layout.Column = [1 numel(g.ColumnWidth)];
+end
+%
 
 % panels
-if nZ == 1
-    for p = 1:nP
-        rowLabel(g, p + 1, 1, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], ...
-            fplot.row_icon(it.id, V.zones{1}, V.periods{p}, iconColour(V)));      % SV, November 20, 2026: + Sam's epoch icon
-        ax = newAxes(g, p + 1, 2);
-        timecourse(ax, V, V.P(1, p), showMice, yLab);
-        H.ax(1, p) = ax;
-        ab = newAxes(g, p + 1, 3);
-        summary(ab, V, V.P(1, p));
-        H.bars(p) = ab;
+% SV, December 4, 2026: I changed
+% if nZ == 1
+%     for p = 1:nP
+%         rowLabel(g, p + 1, 1, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], ...
+%             fplot.row_icon(it.id, V.zones{1}, V.periods{p}, iconColour(V)));      % SV, November 20, 2026: + Sam's epoch icon
+%         ax = newAxes(g, p + 1, 2);
+%         timecourse(ax, V, V.P(1, p), showMice, yLab);
+%         H.ax(1, p) = ax;
+%         ab = newAxes(g, p + 1, 3);
+%         summary(ab, V, V.P(1, p));
+%         H.bars(p) = ab;
+%     end
+% else
+% to this (a row per zone when there is one period; the rows start under the banner):
+if nZ == 1 || byZone
+    for r = 1:nRows
+        if byZone, z = r; p = 1; else, z = 1; p = r; end
+        icon = fplot.row_icon(it.id, V.zones{z}, V.periods{p}, iconColour(V));    % Sam's epoch icon
+        if byZone
+            rowLabel(g, r + r0, 1, zoneName(V.zones{z}), periodSub(V.periods{p}), zoneColour(V.zones{z}), icon);
+        else
+            % SV, December 5, 2026: I changed
+            % rowLabel(g, r + r0, 1, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], icon);
+            % to this (a paired page's tone and ITI row reads "Tone vs ITI", rowName):
+            [rn, rs] = rowName(V, p);
+            rowLabel(g, r + r0, 1, rn, rs, [0 0 0], icon);
+            %
+        end
+        % SV, December 5, 2026: I added (a paired item: only its paired bars, across the width)
+        if paired
+            ab = newAxes(g, r + r0, 2);
+            pairBars(ab, V, V.P(z, p));
+            H.bars(r) = ab;
+            continue;
+        end
+        %
+        ax = newAxes(g, r + r0, 2);
+        timecourse(ax, V, V.P(z, p), showMice, yLab);
+        H.ax(z, p) = ax;
+        ab = newAxes(g, r + r0, 3);
+        summary(ab, V, V.P(z, p));
+        H.bars(r) = ab;
     end
 else
+%
     for z = 1:nZ
         rowLabel(g, z + r0, 1, zoneName(V.zones{z}), zoneSub(it, V.zones{z}), zoneColour(V.zones{z}));
         for p = 1:nP
@@ -129,6 +219,20 @@ W = fig.Position(3); Hh = fig.Position(4);
 ov = axes(fig, 'Units', 'pixels', 'Position', [0 0 W Hh], 'Visible', 'off', 'XLim', [0 W], 'YLim', [0 Hh]);
 hold(ov, 'on');
 mL = 24; mR = 24; top = Hh - 26; labW = 120; gapY = 64;     % margins, label column, room under each row
+% SV, December 4, 2026: I changed
+% if nZ == 1
+%     t = sprintf('%s  |  %s', zoneName(V.zones{1}), zoneSub(it, V.zones{1}));   % plain characters: the PDF keeps them as text
+%     text(ov, mL, top, t, 'FontWeight', 'bold', 'FontSize', 11, 'Color', zoneColour(V.zones{1}), 'Interpreter', 'none');
+%     nRows = nP; bw = 60 + 62 * nD;
+% else
+%     text(ov, mL, top, sprintf('Every zone  |  %s', lower(it.name)), 'FontWeight', 'bold', 'FontSize', 11, ...
+%         'Interpreter', 'none');
+%     nRows = nZ; bw = 0;
+% end
+% to this (Hab only, as on screen: zones as rows with their bars when there is one period, and the banner's words
+% under the title):
+byZone = nZ > 1 && nP == 1;
+habOnly = isfield(V, 'habOnly') && V.habOnly;
 if nZ == 1
     t = sprintf('%s  |  %s', zoneName(V.zones{1}), zoneSub(it, V.zones{1}));   % plain characters: the PDF keeps them as text
     text(ov, mL, top, t, 'FontWeight', 'bold', 'FontSize', 11, 'Color', zoneColour(V.zones{1}), 'Interpreter', 'none');
@@ -136,29 +240,75 @@ if nZ == 1
 else
     text(ov, mL, top, sprintf('Every zone  |  %s', lower(it.name)), 'FontWeight', 'bold', 'FontSize', 11, ...
         'Interpreter', 'none');
-    nRows = nZ; bw = 0;
+    nRows = nZ; bw = (60 + 62 * nD) * byZone;
 end
+if habOnly
+    text(ov, mL, top - 22, habBanner(), 'FontWeight', 'bold', 'FontSize', 10, 'Color', BROWN, 'Interpreter', 'none');
+end
+%
 text(ov, W - mR, top, legendTex(V), 'HorizontalAlignment', 'right', 'FontWeight', 'bold', 'FontSize', 10, ...
     'Interpreter', 'tex');
-rowsTop = top - 40; rowsBot = 30;
+% SV, December 4, 2026: I changed
+% rowsTop = top - 40; rowsBot = 30;
+% to this (+ room for the banner's line):
+rowsTop = top - 40 - 18 * habOnly; rowsBot = 30;
+%
 rowH = (rowsTop - rowsBot) / nRows;
 axH = rowH - gapY;
 x0 = mL + labW + 50;                                          % room for the y label
-if nZ == 1
+% SV, December 4, 2026: I changed
+% if nZ == 1
+%     tcW = W - mR - bw - 70 - x0;
+%     H.bars = gobjects(1, nP);
+%     for p = 1:nP
+%         yb = rowsTop - p * rowH + gapY - 6;
+%         printRowLabel(ov, mL, yb + axH, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], ...
+%             fig, fplot.row_icon(it.id, V.zones{1}, V.periods{p}, iconColour(V)));
+%         ax = newPrintAxes(fig, [x0, yb, tcW, axH]);
+%         timecourse(ax, V, V.P(1, p), showMice, yLab);
+%         H.ax(1, p) = ax;
+%         ab = newPrintAxes(fig, [W - mR - bw, yb, bw, axH]);
+%         summary(ab, V, V.P(1, p));
+%         H.bars(p) = ab;
+%     end
+% else
+% to this (a row per zone when there is one period):
+if nZ == 1 || byZone
     tcW = W - mR - bw - 70 - x0;
-    H.bars = gobjects(1, nP);
-    for p = 1:nP
-        yb = rowsTop - p * rowH + gapY - 6;
-        printRowLabel(ov, mL, yb + axH, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], ...
-            fig, fplot.row_icon(it.id, V.zones{1}, V.periods{p}, iconColour(V)));
+    % SV, December 5, 2026: I added (a paired item, Sam's own items for the paired bars: its bars across the page)
+    paired = isfield(it, 'paired') && it.paired && hasPair(V);
+    %
+    H.bars = gobjects(1, nRows);
+    for r = 1:nRows
+        if byZone, z = r; p = 1; else, z = 1; p = r; end
+        yb = rowsTop - r * rowH + gapY - 6;
+        icon = fplot.row_icon(it.id, V.zones{z}, V.periods{p}, iconColour(V));
+        if byZone
+            printRowLabel(ov, mL, yb + axH, zoneName(V.zones{z}), periodSub(V.periods{p}), zoneColour(V.zones{z}), ...
+                fig, icon);
+        else
+            % SV, December 5, 2026: I changed
+            % printRowLabel(ov, mL, yb + axH, periodName(V.periods{p}), periodSub(V.periods{p}), [0 0 0], fig, icon);
+            % to this (as on screen, rowName):
+            [rn, rs] = rowName(V, p);
+            printRowLabel(ov, mL, yb + axH, rn, rs, [0 0 0], fig, icon);
+            %
+        end
+        if paired                              % SV, December 5, 2026: I added (a paired item across the page)
+            ab = newPrintAxes(fig, [x0, yb, W - mR - x0, axH]);
+            pairBars(ab, V, V.P(z, p));
+            H.bars(r) = ab;
+            continue;
+        end
         ax = newPrintAxes(fig, [x0, yb, tcW, axH]);
-        timecourse(ax, V, V.P(1, p), showMice, yLab);
-        H.ax(1, p) = ax;
+        timecourse(ax, V, V.P(z, p), showMice, yLab);
+        H.ax(z, p) = ax;
         ab = newPrintAxes(fig, [W - mR - bw, yb, bw, axH]);
-        summary(ab, V, V.P(1, p));
-        H.bars(p) = ab;
+        summary(ab, V, V.P(z, p));
+        H.bars(r) = ab;
     end
 else
+%
     cw = (W - mR - x0 - (nP - 1) * 70) / nP;
     for p = 1:nP
         t = periodName(V.periods{p});
@@ -251,15 +401,34 @@ if any(dayHab) && ~isempty(ticks)
     for rr = habRuns(dayHab)'
         hx = [xs{rr(1)}(1) - 0.5, xs{rr(2)}(end) + 0.5];
         patch(ax, hx([1 2 2 1]), yl([1 1 2 2]), [0.945 0.937 0.914], 'EdgeColor', 'none', 'Tag', 'habShade');
+        % SV, December 4, 2026: I changed
+        % if V.habPooled
+        %     tag = 'silent tones: pooled';
+        % elseif strcmp(pan.period, 'tone')
+        %     tag = 'silent tones: tone windows';
+        % else
+        %     tag = 'silent tones: ITIs';
+        % end
+        % text(ax, hx(1) + 0.15, yl(2), tag, 'FontSize', 10, 'FontWeight', 'bold', 'Color', BROWN, ...
+        %     'VerticalAlignment', 'top', 'Tag', 'habTag');
+        % to this (Sam: "format the silent tones: tone window text as tone window (silent tones) and ITI window (silent
+        % tones)", "*windows with an s". Hab only has the banner instead, so no tag there):
         if V.habPooled
-            tag = 'silent tones: pooled';
+            tag = 'Tone + ITI windows pooled (silent tones)';
+        % SV, December 5, 2026: I added (Reward, tone - ITI)
+        elseif strcmp(pan.period, 'toneiti')
+            tag = sprintf('Tone %s ITI windows (silent tones)', char(8722));
+        %
         elseif strcmp(pan.period, 'tone')
-            tag = 'silent tones: tone windows';
+            tag = 'Tone windows (silent tones)';
         else
-            tag = 'silent tones: ITIs';
+            tag = 'ITI windows (silent tones)';
         end
-        text(ax, hx(1) + 0.15, yl(2), tag, 'FontSize', 10, 'FontWeight', 'bold', 'Color', BROWN, ...
-            'VerticalAlignment', 'top', 'Tag', 'habTag');
+        if ~(isfield(V, 'habOnly') && V.habOnly)
+            text(ax, hx(1) + 0.15, yl(2), tag, 'FontSize', 10, 'FontWeight', 'bold', 'Color', BROWN, ...
+                'VerticalAlignment', 'top', 'Tag', 'habTag');
+        end
+        %
     end
 end
 if isfield(pan, 'band') && ~isempty(pan.band) && ~isempty(ticks)
@@ -357,6 +526,7 @@ end
 [yl2, yt2] = viewYLim(V);
 ax.YLim = yl2; ax.YTick = yt2;
 capMarks(ax, V);
+zeroLine(ax, V);                                % SV, December 5, 2026: I added (a signed item's 0)
 %
 ylabel(ax, yLab, 'FontSize', 10);
 if ~isempty(ticks)
@@ -364,7 +534,11 @@ if ~isempty(ticks)
     ax.XTick = ticks;
     ax.XTickLabel = labs;
 end
-xlabel(ax, ' ', 'FontSize', 12);                % room for the day names under the tick labels
+% SV, December 4, 2026: I changed
+% xlabel(ax, ' ', 'FontSize', 12);                % room for the day names under the tick labels
+% to this (the day names now sit 27 px under the axis, fplot.day_labels, so a little more room):
+xlabel(ax, ' ', 'FontSize', 18);                % room for the day names under the tick labels
+%
 ax.UserData = struct('mid', mid, 'days', {V.days});
 % SV, November 29, 2026: I added (only the mice's lines take clicks; a click anywhere else on the plot clears)
 set(findobj(ax, '-not', 'Tag', 'mouseLine', '-not', 'Type', 'axes'), 'PickableParts', 'none');
@@ -431,6 +605,7 @@ end
 [yl2, yt2] = viewYLim(V);
 ax.YLim = yl2; ax.YTick = yt2;
 capMarks(ax, V);
+zeroLine(ax, V);                                % SV, December 5, 2026: I added (a signed item's 0)
 %
 xlabel(ax, ' ', 'FontSize', 12);
 end
@@ -438,7 +613,13 @@ end
 % SV, November 29, 2026: I added the functions below (silent habituation tones, the Hab baseline band, Y max)
 function [lim, ticks] = viewYLim(V)
 % the y limits and ticks every axis uses: Sam's Y max (V.yCap) when set, else the view's own; floor under 0
-if isfield(V, 'yCap') && ~isempty(V.yCap) && V.yCap > 0
+% SV, December 5, 2026: I added (a signed item: Sam's Y max caps both ends, so 0 stays in the middle)
+if isfield(V.item, 'signed') && V.item.signed && isfield(V, 'yCap') && ~isempty(V.yCap) && V.yCap > 0
+    lim = [-V.yCap V.yCap];
+    ticks = linspace(-V.yCap, V.yCap, 5);
+elseif isfield(V, 'yCap') && ~isempty(V.yCap) && V.yCap > 0
+%
+% if isfield(V, 'yCap') && ~isempty(V.yCap) && V.yCap > 0
     lim = [0 V.yCap];
     ticks = linspace(0, V.yCap, 6);           % FCXD_Run's capped look (make_plot_tab_shots.m), Sam: "i really like"
 else
@@ -466,12 +647,103 @@ for h = findobj(ax, '-property', 'YData')'
         text(ax, x(j), cap, sprintf(' %.0f', y(j)), 'VerticalAlignment', 'bottom', 'FontSize', 8, 'Color', BROWN, ...
             'Clipping', 'off', 'Tag', 'capMark');
     end
+    % SV, December 5, 2026: I added (a signed item is capped at -Y max too: the same mark at the bottom edge)
+    if ~(isfield(V.item, 'signed') && V.item.signed), continue; end
+    for j = find(y < -cap)
+        key = round([x(j), y(j)] * 1000);
+        if ismember(key, done, 'rows'), continue; end
+        done(end + 1, :) = key; %#ok<AGROW>
+        plot(ax, x(j), -cap, 'v', 'MarkerFaceColor', BROWN, 'MarkerEdgeColor', 'none', 'MarkerSize', 5, ...
+            'Clipping', 'off', 'Tag', 'capMark');
+        text(ax, x(j), -cap, sprintf(' %.0f', y(j)), 'VerticalAlignment', 'top', 'FontSize', 8, 'Color', BROWN, ...
+            'Clipping', 'off', 'Tag', 'capMark');
+    end
+    %
 end
 end
 
 function c = BROWN
 c = [0.55 0.42 0.18];                          % FCXD_Run's mock-ups (the deck's brown)
 end
+
+% SV, December 5, 2026: I added (Sam: "the direct comparison plots between tone and ITI or platform and reward that
+% usually show up to the left of the plots you just made", Gongwer et al. 2026 Fig 1K-L left). For each day and group,
+% the two numbers a signed item is the difference of (pan.pair: Platform and Reward, or Tone and ITI, each mouse's day
+% mean): a light bar for the first, a full bar for the second, SEM, each mouse's two dots joined by a thin line; the
+% clicked mouse in orange. Its own axis, % of time, 0 to 100
+function pairBars(ax, V, pan)
+Q = pan.pair;
+nD = numel(V.days); nG = numel(V.groups);
+gi = groupIndex(V);
+hl = '';
+if isfield(V, 'drawOpts') && isfield(V.drawOpts, 'highlight'), hl = V.drawOpts.highlight; end
+gw = 0.84 / nG;                                % a group's share of a day
+bw = min(gw * 0.4, 0.14);                      % one bar (narrow, as in the paper, even across the whole width)
+for d = 1:nD
+    for k = 1:nG
+        col = V.colours(k, :);
+        xc = d + (k - (nG + 1) / 2) * gw;
+        x = xc + [-0.5 0.5] * bw * 1.1;
+        idx = find(gi == k);
+        A = [Q.a(idx, d), Q.b(idx, d)];
+        fills = {col + (1 - col) * 0.78, col + (1 - col) * 0.35};
+        for s = 1:2
+            v = A(~isnan(A(:, s)), s);
+            if isempty(v), continue; end
+            m = mean(v);
+            patch(ax, x(s) + bw / 2 * [-1 1 1 -1], [0 0 m m], fills{s}, 'EdgeColor', 'none');
+            if numel(v) > 1
+                errorbar(ax, x(s), m, std(v) / sqrt(numel(v)), 'Color', col, 'LineWidth', 1, 'CapSize', 3);
+            end
+        end
+        for i = 1:numel(idx)
+            if any(isnan(A(i, :))), continue; end
+            lc = col + (1 - col) * 0.45; lw = 0.6;
+            if strcmp(V.mice{idx(i)}, hl), lc = ORANGE; lw = 1.4; end
+            plot(ax, x, A(i, :), '-o', 'Color', lc, 'LineWidth', lw, 'MarkerSize', 3, 'MarkerEdgeColor', lc, ...
+                'MarkerFaceColor', 'w', 'Tag', 'pairLine');
+        end
+    end
+end
+ax.XLim = [0.4, nD + 0.6];
+ax.XTick = 1:nD;
+ax.XTickLabel = V.short;
+% (the same day: the paired items' own axis, 0 to 100 with Sam's Y max, was ax.YLim = padBottom([0 100]); ax.YTick = 0:20:100)
+[yl2, yt2] = viewYLim(V);
+ax.YLim = yl2; ax.YTick = yt2;
+capMarks(ax, V);
+% (the same day: the words come with the numbers, fplot.view_data pairParts; was 'time in zone (%)', or 'time in reward
+% zone (%)' for Tone and ITI)
+where = 'time in zone (%)';
+if isfield(Q, 'where'), where = Q.where; end
+ylabel(ax, where, 'FontSize', 10);
+title(ax, sprintf('%s (light) vs %s (full)', Q.names{1}, Q.names{2}), 'FontWeight', 'normal', 'FontSize', 9);
+xlabel(ax, ' ', 'FontSize', 12);
+end
+
+function [s, sub] = rowName(V, p)
+% a row's name and its line under it: the period's, except on a paired page, whose tone and ITI row shows the two side by
+% side ("Tone vs ITI"), not their difference
+s = periodName(V.periods{p}); sub = periodSub(V.periods{p});
+if strcmp(V.periods{p}, 'toneiti') && isfield(V.item, 'paired') && V.item.paired
+    s = 'Tone vs ITI'; sub = 'each tone and its ITI';
+end
+end
+
+function tf = hasPair(V)
+% a signed item's rows carry the two numbers behind its difference (fplot.view_data pan.pair)
+tf = isfield(V, 'P') && ~isempty(V.P) && isfield(V.P, 'pair') && ~isempty(V.P(1).pair);
+end
+%
+
+% SV, December 5, 2026: I added (Sam's ratio plots: a difference such as Reward - Platform runs both ways; a dashed line
+% at 0 says which side is which, as in Gongwer et al. 2026 Fig 1K-L)
+function zeroLine(ax, V)
+if ~isfield(V.item, 'signed') || ~V.item.signed, return; end
+% (yline spans the axes whatever its x limits, which the timecourse sets after this)
+yline(ax, 0, '--', 'Color', [0.45 0.45 0.45], 'LineWidth', 0.8, 'Tag', 'zeroLine', 'HandleVisibility', 'off');
+end
+%
 
 function c = ORANGE
 c = [0.827 0.329 0];                           % the clicked mouse, #d35400 (FCXD_Run's mock-up Sam combined)
@@ -582,13 +854,43 @@ function gi = groupIndex(V)
 [~, gi] = ismember(V.group, V.groups);
 end
 
+% SV, December 4, 2026: I changed
+% function s = periodName(p)
+% if strcmp(p, 'tone'), s = 'Tone ON'; else, s = 'Tone OFF'; end
+% end
+%
+% function s = periodSub(p)
+% if strcmp(p, 'tone'), s = 'during each tone'; else, s = 'ITI after each tone'; end
+% end
+% to this (+ 'pooled', Hab only: each silent tone and the ITI after it in one window):
+% SV, December 5, 2026: I changed the two functions below (+ 'toneiti', Reward, tone - ITI: each tone against the ITI
+% after it, one row)
 function s = periodName(p)
-if strcmp(p, 'tone'), s = 'Tone ON'; else, s = 'Tone OFF'; end
+switch p
+    case 'tone',    s = 'Tone ON';
+    case 'pooled',  s = 'Tone + ITI';
+    case 'toneiti', s = ['Tone ' char(8722) ' ITI'];
+    otherwise,      s = 'Tone OFF';
+end
 end
 
 function s = periodSub(p)
-if strcmp(p, 'tone'), s = 'during each tone'; else, s = 'ITI after each tone'; end
+switch p
+    case 'tone',    s = 'during each tone';
+    case 'pooled',  s = 'silent tone + its ITI';
+    case 'toneiti', s = 'tone minus its ITI';
+    otherwise,      s = 'ITI after each tone';
 end
+end
+%
+
+function s = habBanner()
+% the banner over a Hab-only view (Sam: "a warning banner ... that since youre only plotting habituation, the tones and
+% iti's are being pooled")
+s = [char(9888) '  Only habituation days are plotted. No tone plays on them, so each silent tone and the ITI after ' ...
+     'it are pooled. Untick Silent tones during habituation to see them apart.'];
+end
+%
 
 function s = zoneName(z)
 switch z
@@ -603,7 +905,11 @@ function s = zoneSub(it, z)
 if strcmp(it.id, 'freezing') && ~isempty(z)
     s = 'freezing rate';                       % % of the time in the zone spent freezing (BK 5.5)
 else
-    s = lower(it.name);
+    % SV, December 5, 2026: I changed
+    % s = lower(it.name);
+    % to this (Reward, tone - ITI: ITI stays in capitals):
+    s = regexprep(lower(it.name), '\<iti\>', 'ITI');
+    %
 end
 end
 

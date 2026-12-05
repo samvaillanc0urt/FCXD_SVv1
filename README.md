@@ -2,7 +2,7 @@
 
 # FCXD_SVv1
 
-MATLAB app for **platform-mediated avoidance (PMA) with reward** in mice. It designs the session, runs it on the rig with live mouse tracking, and plots the behavior across days. It replaces the lab's older FCXD_Reward_PMA app and was built for the Behavior Room C rig (Point Grey camera, two Arduinos, a shocker, a speaker, and a reward port).
+MATLAB app for **platform-mediated avoidance (PMA) with reward** in mice. It designs the session, runs it on the rig with live mouse tracking, and plots the behavior and the fiber photometry across days. It replaces the lab's older FCXD_Reward_PMA app and was built for the Behavior Room C rig (Point Grey camera, two Arduinos, a shocker, a speaker, and a reward port).
 
 It has three tabs, in two apps.
 
@@ -10,7 +10,7 @@ It has three tabs, in two apps.
 |---|---|---|---|
 | **Design** | session timing, tones, shock, and reward schedule, from presets | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
 | **Run** | camera, zones (ROIs), live tracking, Launch, and the video jobs | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
-| **Plot** | behavior plots from the live tracking data, one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.0.4 (2026-11-30) |
+| **Plot** | behavior plots from the live tracking data and fiber photometry plots (TMS days too), one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.1.4 (2026-12-05) |
 
 The Plot tab is a separate add-on with its own installer. Without it, FCXD_SVv1 shows Design and Run only.
 
@@ -50,10 +50,13 @@ To run from this code instead of an installer, see [Setup from the code](#setup-
 |---|---|
 | Windows | all |
 | MATLAB R2020b or newer (older ones get a message and stop) | all |
-| Signal Processing, Image Processing, and Statistics and Machine Learning Toolboxes | all |
-| Parallel Computing Toolbox | optional, faster re-tracking |
-| Image Acquisition Toolbox + its Point Grey support package (installs the camera driver) | recording on a rig |
+| Image Acquisition Toolbox | recording on a rig |
+| Image Acquisition Toolbox Support Package for Point Grey Hardware (installs the camera driver) | recording on a rig |
+| Image Processing Toolbox | all |
 | MATLAB Support Package for Arduino Hardware | recording on a rig |
+| Parallel Computing Toolbox | optional, faster re-tracking |
+| Signal Processing Toolbox | all |
+| Statistics and Machine Learning Toolbox | all |
 | [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) 7+ (`ffmpeg.exe` and `ffprobe.exe`) | video jobs. The installer has it. The code here doesn't (see below) |
 | [Arduino IDE](https://www.arduino.cc/en/software) | uploading the reward sketch to the reward Arduino |
 
@@ -95,6 +98,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 - The Experiment ID is `Subject_group_Day_Initials_MonDD`, for example `PVFP_01_tms_TrainD1_SV_Nov10`. The group (`sham` or `tms`) is optional. Without one, every mouse is plotted as one group, "All mice".
 - Day names are `HabD1`, `HabD2`, …, `TrainD1`, …, and `Retr`. The Plot tab groups days by these names.
 - Test runs with no data are named `test1`, `test2`, … and go to `<Record to>\test_runs\`.
+- For photometry, drop each day's TDT recordings (the block folders, any name) into its Day folder, next to the session folders. A TMS day's recordings go in a folder whose name starts with `TMS`, next to the Day folders.
 
 ## Steps
 
@@ -136,9 +140,21 @@ Each session gets its own folder, made by the app from the Experiment ID.
 | Movement | Speed (cm/s), Distance (m) | All zones |
 | Reward | Pokes (#, #/min), Rewards (#, #/min) | All zones (from the reward port's own log) |
 | Shock | Shocks avoided (%) | All zones (always the platform rule) |
+| Preference | Platform vs reward (%) · Place preference (%) · Reward, tone vs ITI (%) · Tone preference (%) · Platform, tone vs ITI (%) | All zones |
 
 - **Habituation** days can pool each silent tone with its ITI ("Silent tones during habituation"), and a **Hab baseline band** shows the habituation mean behind the other days.
+- The **Preference** pages compare two windows for each mouse. The three paired pages show both percents as bars with a line joining each mouse's two. Place preference is the reward zone % minus the platform %, and Tone preference is the reward zone % in each tone minus in the ITI after it, so their axis runs below 0.
 - **Show numbers** gives the table, **Copy numbers** copies every table, **Save figure** writes a vector PDF or a 300-dpi PNG, and **How it's calculated** explains the plots shown in plain words.
+
+#### Photometry
+- The **Behavior | Photometry** switch at the top shows the fiber photometry for the same days and mice. Each TDT recording is paired with its session by mouse and start time, and nothing is moved or renamed.
+- Pick an event (tone onset on or off the platform, shocked or avoided, zone entries and exits, reward given, pokes, freezing onset and end, or a whole session), set the windows (trace, baseline, and AUC), and click **Calculate**. Each row is one side of the event and each column a day, with the group mean ± SEM and each mouse's AUC across days. Drag the baseline and AUC strips to move them.
+- The maths follow PMA_photometry_complete_SVv1 (415 nm fit, z-score to the baseline, and AUC). The first 3 s of each recording are never used.
+
+#### TMS days
+- Pick **TMS train** or **Whole session** in the TMS section of the Event menu, and tick the TMS mice in the TMS day panel. The other mice are plotted as sham.
+- TMS train plots each train from 2 s before to 8 s after its start, z-scored to the 2 s before, with AUC 0 to 4 s and 4 to 8 s and one panel per session. Whole session z-scores each recording to the 5 s before its first train and gives the AUC of each 2-min bin.
+- The maths follow Photometry_Analysis_TMS_SVv8, except that the first 3 s are never used and the 415 nm fit is done in double precision.
 
 ## Reward Arduino
 `FCXD_SVv1\reward_sketches\reward_fcxd\reward_fcxd.ino` is the reward Arduino's program. Upload it once with the Arduino IDE. After that the Design tab's **Reward schedule** picks every poke or variable interval for each session, and the reward log goes into the session folder. **Help & pins** (Session panel) shows the wiring.
@@ -150,7 +166,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 | App | Version | Installer SHA256 |
 |---|---|---|
 | FCXD_SVv1 | 1.7.4 (2026-11-26) | `79f6369f…a758e7` |
-| FCXD_Plot_SVv1 | 1.0.4 (2026-11-30) | `8d174b07…be66f22` |
+| FCXD_Plot_SVv1 | 1.1.4 (2026-12-05) | `eb975f7c…8c7299` |
 
 What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both apps check each other's version (API 1).
 

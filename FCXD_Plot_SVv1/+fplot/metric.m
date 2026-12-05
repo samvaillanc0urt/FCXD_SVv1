@@ -19,6 +19,8 @@ function v = metric(id, S, f0, f1, zone)
 %   'bout_length'    s    mean length of those bouts (a bout running past the window counts whole)
 %   'first_freeze'   s    from the window's start to the first freezing frame (NaN = none)
 %   'zone_time'      %    time in the zone, % of the window (needs a zone)
+%   'reward_pref'    %    zone_time in the reward zone minus zone_time on the platform (-100 to 100; zone ignored;
+%                         SV, December 5, 2026: I added). 'reward_tone_iti' is per tone, across two windows: fplot.per_tone
 %   'zone_entries'   #    visits to the zone that start in the window; in or out for at least 1 s to count
 %                         (the Run tab's rule since v1.6.8; needs a zone)
 %   'zone_latency'   s    from the window's start to the first frame in the zone (0 = already there)
@@ -86,6 +88,17 @@ switch lower(id)
     case 'zone_time'
         if isempty(j), v = NaN; return; end
         v = 100 * wmean(inz, w);
+
+    % SV, December 5, 2026: I added (Sam's ratio plots; Gongwer et al. 2026 Cell Fig 1K-L and his pma_extractor_SVv12
+    % Reward Preference: % of the window in the reward zone minus % on the platform, -100 to 100; the zone asked for is
+    % ignored, both are in the number)
+    case 'reward_pref'
+        v = fplot.metric('zone_time', S, f0, f1, 'reward') - fplot.metric('zone_time', S, f0, f1, 'platform');
+    case {'reward_tone_iti', 'platform_vs_reward', 'reward_tone_vs_iti', 'platform_tone_vs_iti', 'platform_tone_iti'}
+        % reward_tone_iti needs a tone AND the ITI after it, not one window: fplot.per_tone works it out. The two paired
+        % items are two numbers each, not one (fplot.view_data pair); per_tone gives their difference for the tables
+        v = NaN;
+    %
 
     case 'zone_entries'
         % visits that START in the window, with the Run tab's rule since v1.6.8 (Sam): in or out for at least

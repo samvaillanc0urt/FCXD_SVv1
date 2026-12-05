@@ -47,6 +47,21 @@ if isempty(days)
     error('fplot:noReadable', 'Nothing to plot. No session on %s can be read (Notes says why).', listText(leftOut));
 end
 %
+% SV, December 4, 2026: I added (Sam, 2026-12-04: "when plotting habituation and there are no tones, is is dumb to
+% seperate the data by tones and iti. instead, pool tone1-3 and iti1-3 in one plot. to then you can show platform and
+% reward ROIs at the same time ... also have a warning banner"). Only Hab days shown, with "Silent tones during
+% habituation" ticked: every behavior pools tone k + the ITI after it into one row (period 'pooled'), and a behavior
+% that needs a zone shows Platform and Reward as rows when All zones is picked
+if ~isfield(o, 'silentHab'), o.silentHab = false; end
+% SV, December 5, 2026: I changed
+% habOnly = logical(o.silentHab) && all(startsWith(lower(days), 'hab')) && ~strcmp(it.id, 'shocks_avoided');
+% to this (Reward, tone - ITI is tone against ITI: pooling them would make it 0, so it keeps its own row):
+% (and, the same day, its paired item Reward, tone vs ITI:)
+toneIti = any(strcmp(it.id, {'reward_tone_iti', 'reward_tone_vs_iti', 'platform_tone_vs_iti'}));   % (+ the platform's)
+habOnly = logical(o.silentHab) && all(startsWith(lower(days), 'hab')) && ~strcmp(it.id, 'shocks_avoided') && ~toneIti;
+%
+if habOnly && it.needsZone && isempty(o.zone), o.zone = '*'; end
+%
 
 % zones present in these days (platform and reward only: the two Sam asked for)
 present = {};
@@ -74,15 +89,26 @@ if it.allZonesOnly, zones = {''}; note = ''; end
 %
 periods = {'tone', 'iti'};
 if strcmp(it.id, 'shocks_avoided'), periods = {'tone'}; end
+if toneIti, periods = {'toneiti'}; end   % SV, December 5, 2026: I added (one row, fplot.per_tone; + its paired item)
 % SV, November 29, 2026: I added (Sam: habituation tones are set but silent. With "Silent tones during habituation"
 % (o.silentHab) a Hab day's % items, (#/min) items and Speed pool tone k + ITI k, the same value in both rows; counts,
 % Bout length, Distance and the Time to items stay apart (Sam: "things like bout length (s) that aren't rates
 % shouldn't be pooled"). o.habBand = the pooled Hab mean +- SEM as a band behind the other days)
 if ~isfield(o, 'silentHab'), o.silentHab = false; end
 if ~isfield(o, 'habBand'), o.habBand = false; end
-pools = ismember(it.unit, {'%', '#/min', 'cm/s'}) && ~strcmp(it.id, 'shocks_avoided');
+% SV, December 5, 2026: I changed
+% pools = ismember(it.unit, {'%', '#/min', 'cm/s'}) && ~strcmp(it.id, 'shocks_avoided');
+% to this (Reward, tone - ITI never pools its tone and ITI, above):
+pools = ismember(it.unit, {'%', '#/min', 'cm/s'}) && ~strcmp(it.id, 'shocks_avoided') && ~toneIti;   % (+ its paired item)
+%
 isHab = startsWith(lower(days), 'hab');
 habSilent = logical(o.silentHab) & isHab;
+%
+% SV, December 4, 2026: I added (Hab only, above: one pooled row for every behavior)
+if habOnly
+    periods = {'pooled'};
+    pools = true;
+end
 %
 
 % rows: every mouse seen on these days, grouped, then by name
@@ -113,7 +139,11 @@ nD = numel(days);
 % SV, November 29, 2026: I changed
 % P = struct('zone', {}, 'period', {}, 'day', {}, 'summary', {});
 % to this (+ band, the Hab baseline per group, [] = none):
-P = struct('zone', {}, 'period', {}, 'day', {}, 'summary', {}, 'band', {});
+% SV, December 5, 2026: I changed
+% P = struct('zone', {}, 'period', {}, 'day', {}, 'summary', {}, 'band', {});
+% to this (+ pair, the two numbers behind a signed item's difference, [] = none):
+P = struct('zone', {}, 'period', {}, 'day', {}, 'summary', {}, 'band', {}, 'pair', {});
+%
 %
 for z = 1:numel(zones)
     for p = 1:numel(periods)
@@ -121,8 +151,13 @@ for z = 1:numel(zones)
         % pan = struct('zone', zones{z}, 'period', periods{p}, 'day', {cell(1, nD)}, ...
         %     'summary', NaN(numel(mice), nD));
         % to this (+ band):
+        % SV, December 5, 2026: I changed
+        % pan = struct('zone', zones{z}, 'period', periods{p}, 'day', {cell(1, nD)}, ...
+        %     'summary', NaN(numel(mice), nD), 'band', []);
+        % to this (+ pair):
         pan = struct('zone', zones{z}, 'period', periods{p}, 'day', {cell(1, nD)}, ...
-            'summary', NaN(numel(mice), nD), 'band', []);
+            'summary', NaN(numel(mice), nD), 'band', [], 'pair', []);
+        %
         %
         for d = 1:nD
             % SV, November 21, 2026: I added (Calculate's progress line, step 3; its Stop ends view_data here)
@@ -156,6 +191,20 @@ for z = 1:numel(zones)
             s = fplot.bin_mean(T, 1:size(T, 2), Wt);
             %
             pan.summary(tf, d) = s(loc(tf));
+            % SV, December 5, 2026: I added (Sam: "the direct comparison plots between tone and ITI or platform and
+            % reward that usually show up to the left of the plots you just made", Gongwer et al. 2026 Fig 1K-L left:
+            % each mouse's day mean of the two numbers the difference is made of)
+            % (the same day: + the paired items, whose own plot it is; was "if isfield(it, 'signed') && it.signed")
+            if (isfield(it, 'signed') && it.signed) || (isfield(it, 'paired') && it.paired)
+                [Ta, Tb, pn, pw] = pairParts(o.cache, days{d}, R, it.id, per);
+                if d == 1
+                    pan.pair = struct('a', NaN(numel(mice), nD), 'b', NaN(numel(mice), nD), 'names', {pn}, 'where', pw);
+                end
+                sa = mean(Ta, 2, 'omitnan'); sb = mean(Tb, 2, 'omitnan');
+                pan.pair.a(tf, d) = sa(loc(tf));
+                pan.pair.b(tf, d) = sb(loc(tf));
+            end
+            %
         end
         P(z, p) = pan;
     end
@@ -193,6 +242,10 @@ if o.habBand && ~isempty(habDays) && any(~isHab)
             end
             if pools
                 lab = sprintf('Hab baseline, pooled (%s)', habTxt);
+            % SV, December 5, 2026: I added (Reward, tone - ITI)
+            elseif strcmp(periods{p}, 'toneiti')
+                lab = sprintf('Hab baseline, silent tones %s ITIs (%s)', char(8722), habTxt);
+            %
             elseif strcmp(periods{p}, 'tone')
                 lab = sprintf('Hab baseline, silent tone windows (%s)', habTxt);
             else
@@ -205,7 +258,23 @@ end
 %
 
 % one y axis for everything shown
-if ~isempty(it.yMax)
+% SV, December 5, 2026: I changed
+% if ~isempty(it.yMax)
+% to this (+ a signed item, a difference: the same nice top below 0 as above, so 0 sits in the middle):
+if isfield(it, 'signed') && it.signed
+    v = [];
+    for i = 1:numel(P)
+        for d = 1:nD, v = [v; P(i).day{d}.M(:)]; end %#ok<AGROW>
+        v = [v; P(i).summary(:)]; %#ok<AGROW>
+        if ~isempty(P(i).band), v = [v; abs(P(i).band.m) + P(i).band.e]; end %#ok<AGROW>
+    end
+    mx = max(abs(v(isfinite(v))));
+    if isempty(mx) || ~(mx > 0), mx = 1; end
+    [top, step] = niceTop(mx);
+    yLim = [-top top];
+    yTicks = -top:step:top;
+elseif ~isempty(it.yMax)
+%
     yLim = [0 it.yMax];
     yTicks = linspace(0, it.yMax, 6);
 else
@@ -237,6 +306,7 @@ V = struct('item', it, 'days', {days}, 'short', {shortDays(days)}, 'zones', {zon
 V.dayHab = habSilent;
 V.habPooled = pools;
 %
+V.habOnly = habOnly;     % SV, December 4, 2026: I added (only Hab days, tone + ITI pooled: one row, a banner)
 end
 
 % SV, November 29, 2026: I added
@@ -273,6 +343,28 @@ if ~isempty(cache) && isKey(cache, key)
 end
 [T, ~, Wt] = fplot.per_tone(R, id, period, zone);
 if ~isempty(cache), cache(key) = {T, Wt}; end %#ok<NASGU> (containers.Map is a handle)
+end
+%
+
+% SV, December 5, 2026: I added
+% (the same day: + where, the y axis's words, and the platform's tone vs ITI, Sam "what about Platform, tone vs ITI";
+% was function [Ta, Tb, names] = pairParts(...) with the reward zone's tone vs ITI only)
+function [Ta, Tb, names, where] = pairParts(cache, day, R, id, period)
+% the two per-tone numbers a signed item is the difference of, in the order the paper draws them: Reward - Platform =
+% Platform, Reward (both in the row's own windows); Reward, tone - ITI = Tone, ITI (both in the reward zone); Platform,
+% tone vs ITI = Tone, ITI on the platform
+if any(strcmp(id, {'reward_tone_iti', 'reward_tone_vs_iti', 'platform_tone_vs_iti'}))
+    z = 'reward'; where = 'time in reward zone (%)';
+    if strcmp(id, 'platform_tone_vs_iti'), z = 'platform'; where = 'time on platform (%)'; end
+    Ta = perTone(cache, day, R, 'zone_time', 'tone', z);
+    Tb = perTone(cache, day, R, 'zone_time', 'iti', z);
+    names = {'Tone', 'ITI'};
+else
+    Ta = perTone(cache, day, R, 'zone_time', period, 'platform');
+    Tb = perTone(cache, day, R, 'zone_time', period, 'reward');
+    names = {'Platform', 'Reward'};
+    where = 'time in zone (%)';
+end
 end
 %
 
