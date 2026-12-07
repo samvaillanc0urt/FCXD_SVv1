@@ -120,7 +120,27 @@ classdef FCXD_Plot_SVv1 < handle
         % SV, December 5, 2026: I changed
         % VERSION = '1.1.4 (in progress)'
         % to this (Sam: "Yes, release. and to Rm C"):
-        VERSION = '1.1.4 (2026-12-05)'
+        % SV, December 5, 2026: I changed
+        % VERSION = '1.1.4 (2026-12-05)'
+        % to this (Open folder bar, hover paths, TMS-day folders, DeepLabCut, old-app sessions, icon C; Sam: "Yes,
+        % release 1.2.0 to cajal and Rm C", "not 5th"):
+        % SV, December 7, 2026: I changed
+        % VERSION = '1.2.0 (2026-12-05)'
+        % to this (TMS: Sam's own Whole session baseline, each session's own AUC panel, the two-lane strips with words
+        % inside, new TMS train defaults, the Days panel folded away, icon 32 bigger; Sam: "Yes, do all these things"):
+        % SV, December 7, 2026: I changed
+        % VERSION = '1.3.0 (2026-12-07)'
+        % to this (Whole session: Sam's default baseline -70 to -10 s, the x axis to 11 min, the events' strip look;
+        % the folder template with the TMS day and DeepLabCut; the APPS entry opens FCXD_SVv1 on Plot):
+        % SV, December 7, 2026: I changed
+        % VERSION = '1.3.1 (2026-12-07)'
+        % to this (each mouse's group from the TMS day, else its first conflict day, in every view, and a mismatch
+        % reported; Sam's pick B):
+        VERSION = '1.3.2 (2026-12-07)'
+        %
+        %
+        %
+        %
         %
         %
         %
@@ -147,6 +167,7 @@ classdef FCXD_Plot_SVv1 < handle
     properties
         Root = ''                   % experiment folder shown
         E = []                      % fplot.load_experiment result
+        Tracking = 'quicktrack'     % SV, December 5, 2026: I added (1.2.0: 'quicktrack' or 'dlc', kept per experiment in SettingsDir\tracking.json)
         Info = struct()             % from the core (empty when standalone)
         % SV, November 20, 2026: I added
         % SV, November 29, 2026: I changed
@@ -216,6 +237,9 @@ classdef FCXD_Plot_SVv1 < handle
 
     properties (Hidden)
         StopAtStep = 0              % SV, November 21, 2026: checks only: act as if Stop is clicked when this step starts
+        SlowFolderSec = 2           % SV, December 5, 2026: Open folder's grey "Box is fetching" line after a Day folder this slow (checks set -1)
+        DaysHidden = false          % SV, December 7, 2026: I added (the Days panel folds away while a TMS event is shown)
+        GroupBad = cell(0, 1)       % SV, December 7, 2026: I added (fplot.apply_groups' mismatch lines for the folder shown)
     end
 
     methods (Static)
@@ -272,13 +296,24 @@ classdef FCXD_Plot_SVv1 < handle
             %     '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
             %     'Day folder, next to the session folders. Any name works.'];
             % to this (+ the TMS day folder, Photometry's TMS events):
+            % SV, December 7, 2026: I changed
+            % s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
+            %     'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
+            %     'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
+            %     '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
+            %     'Day folder, next to the session folders. Any name works. For the TMS events, make a folder whose ' ...
+            %     'name starts with TMS (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT ' ...
+            %     'recordings straight into it.'];
+            % to this (TMS anywhere in the name and the Tms1 / Sham10 folders, DeepLabCut's two places; all since 1.2.0):
             s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
                 'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
                 'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
                 '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
-                'Day folder, next to the session folders. Any name works. For the TMS events, make a folder whose ' ...
-                'name starts with TMS (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT ' ...
-                'recordings straight into it.'];
+                'Day folder, next to the session folders. Any name works. For the TMS events, make a folder with TMS ' ...
+                'in its name (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT recordings into ' ...
+                'it, straight in or in folders named Tms1, Tms10, Sham1, Sham10 (session and group come from those ' ...
+                'names). For DeepLabCut instead of QuickTrack, put each session''s DLC .csv next to its video, or all ' ...
+                'of them in a DLC Data folder next to the Day folders.'];
             %
         end
 
@@ -300,22 +335,52 @@ classdef FCXD_Plot_SVv1 < handle
             %     ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
             %      'sessions, for the Photometry view. Any name works']});
             % to this (+ the TMS day folder, Photometry's TMS events):
+            % SV, December 7, 2026: I changed
+            % L = struct('text', { ...
+            %     ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
+            %     [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
+            %     [' ' a ' Experiment ID        one session'], ...
+            %     ['  ' a ' QuickTrack\         the live track'], ...
+            %     [' ' a ' TDT recording        photometry, any name'], ...
+            %     [a ' TMS                   the TMS day''s recordings']}, ...
+            %     'tip', { ...
+            %     'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+            %     'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+            %     'One folder per session, named with the whole Experiment ID', ...
+            %     'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
+            %     ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
+            %      'sessions, for the Photometry view. Any name works'], ...
+            %     ['A folder whose name starts with TMS (TMS, TmsD1 ...), with the TMS day''s TDT recordings dropped ' ...
+            %      'straight in, for Photometry''s TMS events']});
+            % to this (Sam: "you may also need to update the folder structure graphic in plot": the TMS day with TMS
+            % anywhere in its name and its optional Tms1 / Sham10 folders, since 1.2.0, and the two DeepLabCut places,
+            % a .csv in the session folder or one DLC Data folder, since 1.2.0):
             L = struct('text', { ...
                 ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
                 [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
                 [' ' a ' Experiment ID        one session'], ...
                 ['  ' a ' QuickTrack\         the live track'], ...
+                ['  ' a ' DLC .csv            DeepLabCut, optional'], ...
                 [' ' a ' TDT recording        photometry, any name'], ...
-                [a ' TMS                   the TMS day''s recordings']}, ...
+                [a ' TMS day               TMS in its name'], ...
+                [' ' a ' Tms1, Sham10 ...     optional, session + group'], ...
+                [a ' DLC Data\             DeepLabCut, optional']}, ...
                 'tip', { ...
                 'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
                 'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
                 'One folder per session, named with the whole Experiment ID', ...
                 'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
+                ['A DeepLabCut .csv for this session, next to its video (where DeepLabCut saves it). Optional. With ' ...
+                 'one, the Tracking switch offers DeepLabCut instead of QuickTrack'], ...
                 ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
                  'sessions, for the Photometry view. Any name works'], ...
-                ['A folder whose name starts with TMS (TMS, TmsD1 ...), with the TMS day''s TDT recordings dropped ' ...
-                 'straight in, for Photometry''s TMS events']});
+                ['A folder with TMS anywhere in its name (TMS, TmsD1, PVFP_TmsSham_photometry ...), next to the Day ' ...
+                 'folders, with the TMS day''s TDT recordings, for Photometry''s TMS events'], ...
+                ['Optional folders inside the TMS day named Tms or Sham and the session number (Tms1, Tms10, Sham1, ' ...
+                 'Sham10). Each recording''s session and group then come from them. Without them, drop the ' ...
+                 'recordings straight into the TMS day'], ...
+                ['One folder for every session''s DeepLabCut .csv, next to the Day folders, each matched to its ' ...
+                 'session by the camera_YYYY-MM-DD_HH-MM-SS in its name. Optional']});
             %
         end
 
@@ -444,16 +509,47 @@ classdef FCXD_Plot_SVv1 < handle
             obj.status(sprintf('Looking in %s ...', root));
             drawnow;
             prevRoot = obj.Root;                         % the same folder again (Calculate found new sessions)
-            obj.Stamp = fplot.data_stamp(root);          % before reading: a session saved meanwhile shows as new
-            % only the folder listing: no session file is opened until Calculate (Sam: "protect cpu usage for the
-            % ongoing experiment, so we should be intentional about when we're using cpu")
-            obj.E = fplot.load_experiment(root, [], 'none');
+            % SV, December 5, 2026: I changed
+            % obj.Stamp = fplot.data_stamp(root);          % before reading: a session saved meanwhile shows as new
+            % % only the folder listing: no session file is opened until Calculate (Sam: "protect cpu usage for the
+            % % ongoing experiment, so we should be intentional about when we're using cpu")
+            % obj.E = fplot.load_experiment(root, [], 'none');
+            % to this (1.1.5, Sam's pick B: the loading bar while the Day folders are listed, with Stop; not when
+            % Calculate calls this for new sessions, its own bar is up then):
+            ownBar = ~obj.Calculating;
+            if ownBar, obj.openStart(); end
+            try
+                if ownBar
+                    stamp = fplot.data_stamp(root, @(k, n, day, nS, sec) obj.openProgress(root, k, n, day, nS, sec));
+                else
+                    stamp = fplot.data_stamp(root);
+                end
+                % only the folder listing: no session file is opened until Calculate (Sam: "protect cpu usage for the
+                % ongoing experiment, so we should be intentional about when we're using cpu")
+                listed = fplot.load_experiment(root, [], 'none');   % the same folders again: listed, so quick now
+            catch err
+                if ownBar, obj.openEnd(); end
+                if strcmp(err.identifier, 'fplot:stopped')
+                    why = 'Stopped';
+                    if ~isempty(obj.StopWhy), why = sprintf('Stopped (%s)', obj.StopWhy); end
+                    obj.status(sprintf('%s opening %s. What was shown stays.', why, root));
+                    if ~isempty(obj.Root), obj.U.status.Tooltip = obj.Root; end
+                    return;
+                end
+                rethrow(err);
+            end
+            if ownBar, obj.openEnd(); end
+            obj.Stamp = stamp;                           % taken before the listing: a session saved meanwhile shows as new
+            obj.E = listed;
+            obj.showTracking(root);                      % SV, December 5, 2026: I added (1.2.0, the Tracking switch)
+            %
             obj.Root = root;
             obj.Cache = containers.Map();
             obj.Views = containers.Map();                % SV, November 26, 2026: I added
             obj.V = [];
             obj.closeInfo(); obj.U.infoBtn.Enable = 'off';   % SV, November 26, 2026: I added (nothing shown yet)
             obj.U.path.Text = root;
+            obj.U.path.Tooltip = root;                   % SV, December 5, 2026: I added (the whole path on hover, Sam)
             n = cellfun(@(L) numel(unique({L([L.live]).mouse})), obj.E.list);
             parts = arrayfun(@(i) sprintf('%s %d', obj.E.days{i}, n(i)), 1:numel(n), 'UniformOutput', false);
             obj.status(sprintf('%d days, %d sessions: %s', numel(n), sum(n), strjoin(parts, ' · ')));
@@ -462,6 +558,15 @@ classdef FCXD_Plot_SVv1 < handle
             obj.say(sprintf('Plot: opened %s (%d sessions)', root, sum(n)));
             obj.fillDays();
             if ~strcmp(root, prevRoot), obj.Highlight = ''; end   % SV, November 29, 2026: I added (other mice)
+            % SV, December 7, 2026: I added (Sam's pick B: the Photometry view forgets the last folder first, moved up
+            % from below; then every mouse's group from the TMS day, else the first conflict day naming one, before the
+            % Mice panel is filled; a mismatch is said in the status line)
+            if ~isempty(obj.Phot)
+                obj.Phot.onRoot();
+                obj.applyGroups();
+                obj.sayGroupBad();
+            end
+            %
             off = {};                                    % mice unticked before a Recalculate stay unticked
             if ~isempty(obj.U.mice) && strcmp(root, prevRoot)
                 off = arrayfun(@(c) c.UserData.mouse, obj.U.mice(~[obj.U.mice.Value]), 'UniformOutput', false);
@@ -472,10 +577,16 @@ classdef FCXD_Plot_SVv1 < handle
             end
             % SV, December 2, 2026: I added (the Photometry view forgets the last folder; when it is the view shown, it
             % lists this folder's recordings now, from folder names and Notes.txt only)
+            % SV, December 7, 2026: I changed
+            % if ~isempty(obj.Phot)
+            %     obj.Phot.onRoot();
+            %     if strcmp(obj.Mode, 'photometry') && ~isempty(obj.E.days), obj.Phot.onShown(); obj.photChanged(); end
+            % end
+            % to this (onRoot now runs above, before the groups):
             if ~isempty(obj.Phot)
-                obj.Phot.onRoot();
                 if strcmp(obj.Mode, 'photometry') && ~isempty(obj.E.days), obj.Phot.onShown(); obj.photChanged(); end
             end
+            %
             %
             % SV, December 5, 2026: I added (a folder with no PMA days but a TMS day, e.g. an experiment whose first
             % recordings are the TMS day's: straight to Photometry, TMS train; Sam: "when the dose is over, ill drop the
@@ -527,8 +638,10 @@ classdef FCXD_Plot_SVv1 < handle
             obj.Phot.U.right.Visible = onOff(isP);
             if isP
                 obj.Phot.onShown();
+                obj.hideDays(obj.Phot.isTmsEvent());     % SV, December 7, 2026: I added (no Days beside a TMS event)
                 obj.photChanged();
             else
+                obj.hideDays(false);                     % SV, December 7, 2026: I added (the Behavior view always has Days)
                 obj.U.saveBtn.Enable = onOff(~isempty(obj.V));
                 obj.U.copyBtn.Enable = onOff(~isempty(obj.V));
                 if ~isempty(obj.E)
@@ -668,7 +781,11 @@ classdef FCXD_Plot_SVv1 < handle
                         for k = 1:numel(need), nS = nS + numel(obj.E.list{strcmp(obj.E.days, need{k})}); end
                     end
                     obj.progress(2, 0, ['Reading ' strjoin(need, ', ')]);
-                    Ed = fplot.load_experiment(obj.Root, @(f, txt) obj.progressRead(f, txt, nS), need);
+                    % SV, December 5, 2026: I changed
+                    % Ed = fplot.load_experiment(obj.Root, @(f, txt) obj.progressRead(f, txt, nS), need);
+                    % to this (the Tracking switch, 1.2.0):
+                    Ed = fplot.load_experiment(obj.Root, @(f, txt) obj.progressRead(f, txt, nS), need, obj.Tracking);
+                    %
                     for k = 1:numel(need)
                         d = find(strcmp(obj.E.days, need{k}), 1);
                         j = find(strcmpi(Ed.days, need{k}), 1);
@@ -678,6 +795,7 @@ classdef FCXD_Plot_SVv1 < handle
                     obj.E.notes = unique([obj.E.notes; Ed.notes], 'stable');
                     obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
                     obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+                    obj.applyGroups();                   % SV, December 7, 2026: I added (the days just read, Sam's pick B)
                 else
                     obj.progress(2, 1, 'These days are read already');
                 end
@@ -1119,8 +1237,14 @@ classdef FCXD_Plot_SVv1 < handle
             % top = uigridlayout(g, [1 7], 'Padding', 0, 'ColumnSpacing', 8);
             % top.ColumnWidth = {110, 206, '1x', 86, 110, 110, 170};
             % to this (+ a "?" after Open folder, as the Run tab's beside Copy to Box):
-            top = uigridlayout(g, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
-            top.ColumnWidth = {110, 22, 206, '1x', 86, 110, 110, 170};
+            % SV, December 5, 2026: I changed
+            % top = uigridlayout(g, [1 8], 'Padding', 0, 'ColumnSpacing', 8);
+            % top.ColumnWidth = {110, 22, 206, '1x', 86, 110, 110, 170};
+            % to this (+ the Tracking switch after the folder name, 0 px wide until the folder has DLC files; 1.2.0):
+            top = uigridlayout(g, [1 9], 'Padding', 0, 'ColumnSpacing', 8);
+            top.ColumnWidth = {110, 22, 206, '1x', 0, 86, 110, 110, 170};
+            obj.U.top = top;
+            %
             %
             %
             %
@@ -1136,6 +1260,15 @@ classdef FCXD_Plot_SVv1 < handle
                 @(v) obj.setMode(v));
             %
             obj.U.path = uilabel(top, 'Text', '', 'FontColor', muted);
+            % SV, December 5, 2026: I added (1.2.0, Sam: "if users want to use DLC data instead of Quicktrack ...";
+            % his mock-up: a Tracking QuickTrack | DeepLabCut switch, shown only when the folder has DLC files)
+            tk = uigridlayout(top, [1 2], 'Padding', 0, 'ColumnSpacing', 6, 'Visible', 'off');
+            tk.ColumnWidth = {56, '1x'};
+            uilabel(tk, 'Text', 'Tracking', 'FontWeight', 'bold');
+            obj.U.tracking = segmented(tk, {'QuickTrack', 'DeepLabCut'}, {'quicktrack', 'dlc'}, 96, ...
+                @(v) obj.setTracking(v));
+            obj.U.trackingBox = tk;
+            %
             % SV, November 29, 2026: I changed
             % uilabel(top, 'Text', 'Day', 'FontWeight', 'bold', 'HorizontalAlignment', 'right');
             % obj.U.day = uidropdown(top, 'Items', {'(no folder)'}, 'Enable', 'off', ...
@@ -1312,12 +1445,32 @@ classdef FCXD_Plot_SVv1 < handle
             %     'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
             %     'settingsDir', @() obj.SettingsDir);
             % to this (+ the Silent tones box: Hab only pools the entries and exits, Sam 2026-12-04):
+            % SV, December 5, 2026: I changed
+            % h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+            %     'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+            %     'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+            %     'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
+            %     'settingsDir', @() obj.SettingsDir, 'silentHab', @() logical(obj.Sel.silentHab), ...
+            %     'highlight', @() obj.Highlight);
+            % to this (+ tracking, the Tracking switch, 1.2.0):
+            % SV, December 7, 2026: I changed
+            % h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
+            %     'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
+            %     'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
+            %     'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
+            %     'settingsDir', @() obj.SettingsDir, 'silentHab', @() logical(obj.Sel.silentHab), ...
+            %     'highlight', @() obj.Highlight, 'tracking', @() obj.Tracking);
+            % to this (+ hideDays: the TMS events fold the Days panel away, Sam: "for the TMS photometry this window
+            % doesn't make any sense"):
             h = struct('root', @() obj.Root, 'listing', @() obj.E, 'days', @() obj.viewDays(), ...
                 'mice', @() obj.checkedMice(), 'groupStyle', @(g) fplot.group_style(g, obj.GroupColours), ...
                 'busy', @() obj.busy(), 'status', @(m) obj.status(m), 'say', @(m) obj.say(m), ...
                 'changed', @() obj.photChanged(), 'iconColour', @() obj.IconColour, ...
                 'settingsDir', @() obj.SettingsDir, 'silentHab', @() logical(obj.Sel.silentHab), ...
-                'highlight', @() obj.Highlight);
+                'highlight', @() obj.Highlight, 'tracking', @() obj.Tracking, 'hideDays', @(tf) obj.hideDays(tf), ...
+                'groupsChanged', @() obj.groupsChanged());   % SV, December 7, 2026: I added groupsChanged (Sam's pick B)
+            %
+            %
             %
             %
             %
@@ -1353,7 +1506,19 @@ classdef FCXD_Plot_SVv1 < handle
         end
 
         function status(obj, msg)
-            if isfield(obj.U, 'status') && isvalid(obj.U.status), obj.U.status.Text = msg; end
+            % SV, December 7, 2026: I changed
+            % if isfield(obj.U, 'status') && isvalid(obj.U.status), obj.U.status.Text = msg; end
+            % to this (the group mismatch line is red and bold, Sam: "if there is any mismatch there is a problem";
+            % every other line in the usual grey):
+            if isfield(obj.U, 'status') && isvalid(obj.U.status)
+                obj.U.status.Text = msg;
+                if contains(msg, 'Group mismatch')
+                    obj.U.status.FontColor = [0.80 0.15 0.10]; obj.U.status.FontWeight = 'bold';
+                else
+                    obj.U.status.FontColor = [0.42 0.45 0.50]; obj.U.status.FontWeight = 'normal';
+                end
+            end
+            %
         end
 
         function say(obj, msg)
@@ -1465,7 +1630,27 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.left.RowHeight{2} = 58 + 24 * nRows + 48;  % title, padding, the buttons, a row per day, 2 boxes
             obj.syncHabBoxes();
             %
+            % SV, December 7, 2026: I added (folded away while a TMS event is shown, hideDays)
+            if obj.DaysHidden, obj.U.left.RowHeight{2} = 0; end
+            %
         end
+
+        % SV, December 7, 2026: I added (Sam, on the Days panel beside a TMS plot: "for the TMS photometry this window
+        % doesn't make any sense, so you might need to update it". The TMS day panel picks the recordings, so the Days
+        % panel folds away while a TMS event is shown and comes back for every other view; its ticks are kept)
+        function hideDays(obj, tf)
+            tf = logical(tf) && strcmp(obj.Mode, 'photometry');   % (the Behavior view always shows them)
+            if tf == obj.DaysHidden, return; end
+            obj.DaysHidden = tf;
+            dp = obj.U.daysGrid.Parent;
+            dp.Visible = onOff(~tf);
+            if tf
+                obj.U.left.RowHeight{2} = 0;
+            else
+                obj.fillDays();
+            end
+        end
+        %
 
         % SV, November 29, 2026: I added the functions below (silent habituation tones and the Hab baseline band)
         function [silent, band] = habEffective(obj, days)
@@ -1773,7 +1958,16 @@ classdef FCXD_Plot_SVv1 < handle
             pp.Layout.Row = 2; pp.Layout.Column = 1;
             rh{2} = 22;                                  % room for the Stop button
             g.RowHeight = rh;                            % (a 4th child in a full grid adds a row: take it back)
-            pr = uigridlayout(pp, [1 4], 'Padding', 0, 'ColumnSpacing', 10);
+            % SV, December 5, 2026: I changed
+            % pr = uigridlayout(pp, [1 4], 'Padding', 0, 'ColumnSpacing', 10);
+            % to this (a second, grey line under the bar for Open folder's "Box is fetching" note, Sam's pick B; its
+            % row is 0 px high until it is needed):
+            po = uigridlayout(pp, [2 1], 'Padding', 0, 'RowSpacing', 2);
+            po.RowHeight = {22, 0};
+            pr = uigridlayout(po, [1 4], 'Padding', 0, 'ColumnSpacing', 10);
+            obj.U.progNote = uilabel(po, 'Text', '', 'FontSize', 11, 'FontAngle', 'italic', 'FontColor', [0.42 0.45 0.50]);
+            obj.U.progOuter = po;
+            %
             pr.ColumnWidth = {280, 36, 64, '1x'};
             grey = [0.90 0.91 0.93];
             bar = uipanel(pr, 'BorderType', 'none', 'BackgroundColor', grey);
@@ -1855,12 +2049,183 @@ classdef FCXD_Plot_SVv1 < handle
             obj.progress(2, (c - 1) / n, sprintf('Reading %s  %s  %s%s', day, char(183), mouse, cnt));
         end
 
+        % SV, December 5, 2026: I added the three methods below (1.1.5, Sam's pick B: "we need a loading bar to know
+        % what is happening" while Open folder lists the experiment). The Calculate bar and Stop, filled Day folder by
+        % Day folder, plus a grey line once a folder takes over 2 s (Box Drive fetching its list from the cloud).
+        function openStart(obj)
+            obj.Calculating = true;                      % the same guard as Calculate: no other action meanwhile
+            obj.StopAsked = false;
+            obj.StopWhy = '';
+            obj.U.status.Visible = 'off';
+            obj.U.stopBtn.Enable = 'on';
+            obj.U.stopBtn.Tooltip = 'Stop opening this folder; what is shown stays as it was';
+            obj.U.progNote.Text = ''; obj.U.progNote.Tooltip = '';
+            obj.setNoteRow(false);
+            obj.U.progBar.ColumnWidth = {'0.0001x', '1x'};
+            obj.U.progPct.Text = '0%';
+            obj.U.progStep.Text = 'Opening the folder';
+            obj.U.prog.Visible = 'on';
+            obj.U.calcBtn.Enable = 'off';
+            drawnow limitrate;
+        end
+
+        function openEnd(obj)
+            obj.Calculating = false;
+            obj.U.prog.Visible = 'off';
+            obj.setNoteRow(false);
+            obj.U.stopBtn.Tooltip = 'Stop Calculate; the plots shown stay as they are';
+            obj.U.status.Visible = 'on';
+            obj.U.calcBtn.Enable = onOff(~isempty(obj.E) && ~isempty(obj.E.days));
+        end
+
+        function openProgress(obj, root, k, n, day, nSess, slowSec)
+            % fplot.data_stamp's progress: k of n Day folders listed, the sessions so far, how long that folder took
+            t = k / max(n, 1);
+            obj.U.progBar.ColumnWidth = {sprintf('%.4fx', max(t, 1e-4)), sprintf('%.4fx', max(1 - t, 1e-4))};
+            obj.U.progPct.Text = sprintf('%d%%', round(100 * t));
+            obj.U.progStep.Text = sprintf('Opening the folder  %s  %s (%d of %d days)  %s  %d sessions so far', ...
+                char(183), day, k, n, char(183), nSess);
+            obj.U.progStep.Tooltip = fullfile(root, day);
+            if slowSec > obj.SlowFolderSec
+                obj.U.progNote.Text = sprintf(['Box is fetching the folder lists from the cloud (%s took %.0f s). ' ...
+                    'Slow the first time only.'], day, slowSec);
+                obj.U.progNote.Tooltip = fullfile(root, day);
+                obj.setNoteRow(true);
+            end
+            drawnow limitrate;                           % show it; a Stop click is handled here
+            if ~obj.StopAsked && obj.busy()              % a recording started: the experiment comes first
+                obj.StopAsked = true;
+                obj.StopWhy = 'a recording started';
+            end
+            if obj.StopAsked, error('fplot:stopped', 'Stopped'); end
+        end
+
+        % SV, December 5, 2026: I added the methods below (1.2.0, the Tracking switch, Sam's mock-up)
+        function showTracking(obj, root)
+            % shown only when the folder has DeepLabCut files (or BehaviorDEPOT); the choice is kept per experiment
+            has = isfield(obj.E, 'hasDlc') && obj.E.hasDlc;
+            cw = obj.U.top.ColumnWidth;
+            if has
+                obj.Tracking = obj.savedTracking(root);
+                cw{5} = 262;
+                obj.U.trackingBox.Visible = 'on';
+                pick(obj.U.tracking, obj.Tracking);
+                [nDlc, nAll] = obj.dlcCount();
+                tip = sprintf(['DeepLabCut found for %d of %d sessions. Sessions without the track picked use the ' ...
+                    'other one (Notes says which).'], nDlc, nAll);
+                for b = obj.U.tracking.buttons(:)', b.Tooltip = tip; end
+            else
+                obj.Tracking = 'quicktrack';
+                cw{5} = 0;
+                obj.U.trackingBox.Visible = 'off';
+            end
+            obj.U.top.ColumnWidth = cw;
+            obj.E.tracking = obj.Tracking;
+        end
+
+        function [nDlc, nAll] = dlcCount(obj)
+            nDlc = 0; nAll = 0;
+            if ~isfield(obj.E, 'list'), return; end
+            for d = 1:numel(obj.E.list)
+                L = obj.E.list{d};
+                if isempty(L), continue; end
+                nAll = nAll + sum([L.live]);
+                if isfield(L, 'dlc'), nDlc = nDlc + sum([L.dlc] | [L.bdepot]); end
+            end
+        end
+
+        function setTracking(obj, v)
+            if obj.Calculating || strcmp(v, obj.Tracking), pick(obj.U.tracking, obj.Tracking); return; end
+            obj.Tracking = v;
+            obj.saveTracking(obj.Root, v);
+            % read again with the other track: the folder listing is quick, and every view and cache starts over
+            if ~isempty(obj.Root), obj.openRoot(obj.Root); end
+            obj.status(sprintf('%s  Tracking: %s.', obj.U.status.Text, ...
+                ternaryText(strcmp(v, 'dlc'), 'DeepLabCut', 'QuickTrack')));
+        end
+
+        function v = savedTracking(obj, root)
+            v = 'quicktrack';
+            f = fullfile(obj.SettingsDir, 'tracking.json');
+            if ~isfile(f), return; end
+            try
+                s = jsondecode(fileread(f));
+                [~, nm, ex] = fileparts(root); key = [nm ex];
+                k = find(strcmp({s.experiment}, key), 1);
+                if ~isempty(k) && any(strcmp(s(k).tracking, {'quicktrack', 'dlc'})), v = s(k).tracking; end
+            catch
+            end
+        end
+
+        function saveTracking(obj, root, v)
+            if isempty(root), return; end
+            f = fullfile(obj.SettingsDir, 'tracking.json');
+            s = struct('experiment', {}, 'tracking', {});
+            if isfile(f)
+                try s = jsondecode(fileread(f)); s = s(:)'; catch, end
+            end
+            [~, nm, ex] = fileparts(root); key = [nm ex];
+            k = find(strcmp({s.experiment}, key), 1);
+            if isempty(k), k = numel(s) + 1; end
+            s(k).experiment = key; s(k).tracking = v;
+            try
+                if ~isfolder(obj.SettingsDir), mkdir(obj.SettingsDir); end
+                fid = fopen(f, 'w'); fprintf(fid, '%s', jsonencode(s)); fclose(fid);
+            catch
+            end
+        end
+        %
+
+        function setNoteRow(obj, on)
+            g = obj.U.status.Parent;
+            rh = g.RowHeight;
+            if on, rh{2} = 40; obj.U.progOuter.RowHeight = {22, 16};
+            else, rh{2} = 22; obj.U.progOuter.RowHeight = {22, 0}; end
+            g.RowHeight = rh;
+        end
+        %
+
         function requestStop(obj)
             % the Stop button: Calculate ends at its next session or panel (never half-drawn)
             if ~obj.Calculating, return; end
             obj.StopAsked = true;
             obj.U.stopBtn.Enable = 'off';
             obj.U.progStep.Text = [obj.U.progStep.Text '  ' char(183) '  stopping'];
+        end
+        %
+
+        % SV, December 7, 2026: I added the three methods below (Sam's pick B: "the rest of the experiments Days should
+        % match what is assigned in B and if there is any mismatch there is a problem"; each mouse's group comes from
+        % the TMS day, else the first conflict day naming one, fphot.View.tmsAssignment and fplot.apply_groups)
+        function applyGroups(obj)
+            if isempty(obj.E) || isempty(obj.Phot), return; end
+            [obj.E, obj.GroupBad] = fplot.apply_groups(obj.E, obj.Phot.tmsAssignment());
+            obj.U.notesBtn.Text = sprintf('Notes (%d)', numel(obj.E.notes));
+            obj.U.notesBtn.Enable = onOff(~isempty(obj.E.notes));
+        end
+
+        function sayGroupBad(obj)
+            % a mismatch is a problem (Sam): said in the status line, each one in Notes
+            if isempty(obj.GroupBad), return; end
+            obj.status(sprintf(['%s Group mismatch in %d session(s): a Day folder names another group than the ' ...
+                'mouse''s TMS day (or its first conflict day). See Notes.'], char(9888), numel(obj.GroupBad)));
+        end
+
+        function groupsChanged(obj)
+            % the TMS mice ticked again, another TMS day, or new Tms / Sham folders: every view's groups again
+            if isempty(obj.E) || isempty(obj.E.days), return; end
+            off = {};
+            if ~isempty(obj.U.mice)
+                off = arrayfun(@(c) c.UserData.mouse, obj.U.mice(~[obj.U.mice.Value]), 'UniformOutput', false);
+            end
+            obj.applyGroups();
+            obj.fillMice();
+            for i = 1:numel(obj.U.mice)
+                if any(strcmp(off, obj.U.mice(i).UserData.mouse)), obj.U.mice(i).Value = false; end
+            end
+            obj.Views = containers.Map();                % (views calculated with the old groups)
+            obj.markStale('');
+            obj.sayGroupBad();
         end
         %
 
@@ -1912,6 +2277,35 @@ classdef FCXD_Plot_SVv1 < handle
         end
         %
 
+        % SV, December 5, 2026: I added (1.2.0)
+        function txt = trackingText(obj)
+            % '' when every session read used QuickTrack; else how many used which track, and each track's rules
+            txt = '';
+            if ~isfield(obj.E, 'runs'), return; end
+            src = {};
+            for d = 1:numel(obj.E.runs)
+                R = obj.E.runs{d};
+                if ~isempty(R) && isfield(R, 'tracking'), src = [src, {R.tracking}]; end %#ok<AGROW>
+            end
+            if isempty(src) || all(strcmp(src, 'QuickTrack')), return; end
+            kinds = unique(src, 'stable');
+            counts = cellfun(@(k) sum(strcmp(src, k)), kinds);
+            parts = arrayfun(@(i) sprintf('%d by %s', counts(i), kinds{i}), 1:numel(kinds), 'UniformOutput', false);
+            lines = {sprintf('Sessions read so far were tracked %s.', dayListText(parts))};
+            if any(strcmp(kinds, 'DeepLabCut'))
+                lines{end + 1} = ['DeepLabCut sessions use the Mid-Back point of their DLC .csv, every frame, where ' ...
+                    'DLC''s likelihood is 0.6 or more. The zones are the Run tab''s saved outlines, as for QuickTrack. ' ...
+                    'Speed and freezing follow QuickTrack''s own rule, speed over the last 0.25 s and freezing once ' ...
+                    'it stays under 0.52 cm/s (10 of 32 frames) for 0.9 s.'];
+            end
+            if any(strcmp(kinds, 'DeepLabCut (BehaviorDEPOT)'))
+                lines{end + 1} = ['Old FCXD app sessions are read through BehaviorDEPOT, as Sam''s BehDEPOT_Analysis_SVv5 ' ...
+                    'does. The Mid-Back is BehaviorDEPOT''s smoothed track, the zones its saved outlines, and freezing ' ...
+                    'its own call. Tones, shocks, and the reward clock come from the rig file.'];
+            end
+            txt = strjoin(lines, newline);
+        end
+
         % SV, November 26, 2026: I added (the "How it's calculated" window, Sam's pick A)
         function fillInfo(obj)
             % write fplot.explain's sections for obj.V into the info window, fitted to its width (R2020b has no
@@ -1919,6 +2313,10 @@ classdef FCXD_Plot_SVv1 < handle
             f = obj.InfoFig;
             if isempty(f) || ~isvalid(f) || isempty(obj.V), return; end
             [secs, head] = fplot.explain(obj.V, obj.infoLengths());
+            % SV, December 5, 2026: I added (1.2.0: say where the tracks came from when any is not QuickTrack's)
+            trackText = obj.trackingText();
+            if ~isempty(trackText), secs(end + 1) = struct('title', 'The track', 'text', trackText); end
+            %
             delete(f.Children);
             tw = max(200, f.Position(3) - 54);           % the text column: the window less padding and a scroll bar
             items = {'How these plots were calculated', 17, 'bold', [0 0 0]; head, 12, 'normal', [0.42 0.45 0.50]};
@@ -2007,8 +2405,13 @@ classdef FCXD_Plot_SVv1 < handle
                 uilabel(bx, 'Text', L(k).text, 'FontName', 'Consolas', 'FontSize', 11, 'FontColor', c, ...
                     'FontWeight', w, 'Tooltip', L(k).tip);
             end
-            uilabel(bx, 'Text', 'FCXD makes everything under the top folder from the Experiment ID.', 'FontSize', 10, ...
-                'FontColor', muted);
+            % SV, December 7, 2026: I changed
+            % uilabel(bx, 'Text', 'FCXD makes everything under the top folder from the Experiment ID.', 'FontSize', 10, ...
+            %     'FontColor', muted);
+            % to this (the TMS day and the DeepLabCut files are added by hand):
+            uilabel(bx, 'Text', 'FCXD makes the Day and session folders. You add the TMS day and any DLC files.', ...
+                'FontSize', 10, 'FontColor', muted);
+            %
             if ~isempty(up)
                 [~, nm, ex] = fileparts(up);
                 b = uibutton(hg, 'Text', sprintf('Open %s', [nm ex]), 'Tooltip', up, ...
@@ -2395,6 +2798,11 @@ end
 
 function v = onOff(tf)
 if tf, v = 'on'; else, v = 'off'; end
+end
+
+% SV, December 5, 2026: I added
+function v = ternaryText(c, a, b)
+if c, v = a; else, v = b; end
 end
 
 % SV, November 26, 2026: I added (the info window's rows, FCXD_Plot_SVv1.0.2)

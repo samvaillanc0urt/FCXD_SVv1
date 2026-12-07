@@ -2,7 +2,11 @@
 % function runs = read_session(folder)
 % to this (why = the reason nothing could be read, for the Notes. FCXD_Run found HabD1-3 rig files from the old FCXD
 % app, with no cueframes or NumFrames, listed as "no live QuickTrack data"):
-function [runs, why] = read_session(folder)
+% SV, December 5, 2026: I changed
+% function [runs, why] = read_session(folder)
+% to this (+ opts: the tracking source and the experiment folder, 1.2.0):
+function [runs, why] = read_session(folder, opts)
+%
 %
 % FPLOT.READ_SESSION  Read one FCXD_SVv1 session folder for the Plot add-on.
 %
@@ -45,6 +49,26 @@ function [runs, why] = read_session(folder)
 %
 % Written 2026-11-19 by the FCXD_Plot_SVv1 thread (prototype; see the add-on's HANDOFF).
 
+% SV, December 5, 2026: I added (FCXD_Plot_SVv1.2.0, DeepLabCut as a stand-in for QuickTrack, and the old FCXD app's
+% sessions through BehaviorDEPOT; Sam: "if users want to use DLC data instead of Quicktrack, i want them to be able to
+% drag their .csv into the experiment folders", "zones and freezing from BehaviorDEPOT ... if you could do that that
+% would be great"):
+%   runs = fplot.read_session(folder, opts)    opts.tracking 'quicktrack' (default) or 'dlc'; opts.root = the
+%                                               experiment folder (for its DLC Data folder)
+%   FCXD_SVv1 sessions: QuickTrack, or with 'dlc' the session's DeepLabCut .csv (fplot.dlc_find) when there is one;
+%     with no QuickTrack file, the DLC .csv is used either way. DLC: the Mid-Back point (fplot.read_dlc), zones from
+%     the Run tab's saved outlines as for QuickTrack, speed and freezing by QuickTrack's own rule (fplot.freeze_rule).
+%   Old FCXD app sessions (rig file with cueframes, NumFrames and ts but no session_info or rois): read when the
+%     session has BehaviorDEPOT's <session>_analyzed folder, by Sam's BehDEPOT_Analysis_SVv5 recipe: Mid-Back =
+%     Tracking.Smooth.MidBack, zones = Behavior.Spatial.<roi>.ROI (else Params.roi), freezing =
+%     Behavior.Freezing.Vector, px per cm = Params.px2cm. Tones, shocks and the reward clock come from the rig file.
+%   Each run says where its track came from: S.tracking ('QuickTrack', 'DeepLabCut', 'DeepLabCut (BehaviorDEPOT)'),
+%   S.trackNote (e.g. two DLC files, which one was used).
+if nargin < 2 || ~isstruct(opts), opts = struct(); end
+if ~isfield(opts, 'tracking') || isempty(opts.tracking), opts.tracking = 'quicktrack'; end
+if ~isfield(opts, 'root'), opts.root = ''; end
+whyOld = '';
+%
 runs = struct([]);
 % SV, November 29, 2026: I added
 why = '';
@@ -52,12 +76,19 @@ oldFormat = false;
 %
 qtf = dir(fullfile(folder, 'quicktrack', '*_live_quicktrack.mat'));
 rig = dir(fullfile(folder, '*.mat'));
-if isempty(qtf) || isempty(rig)
-    % SV, November 29, 2026: I added
-    if isempty(qtf), why = 'no live QuickTrack data'; else, why = 'no rig .mat file'; end
-    %
+% SV, December 5, 2026: I changed
+% if isempty(qtf) || isempty(rig)
+%     % SV, November 29, 2026: I added
+%     if isempty(qtf), why = 'no live QuickTrack data'; else, why = 'no rig .mat file'; end
+%     %
+%     return;
+% end
+% to this (no QuickTrack file is no longer the end: DeepLabCut or BehaviorDEPOT may stand in):
+if isempty(rig)
+    why = 'no rig .mat file';
     return;
 end
+%
 qtNames = {qtf.name};
 % the folder name, dot included: fileparts would cut "Fib.PMA_01_..." at the dot (seen in FCXD_SVv1 v1.5.8)
 parts = strsplit(regexprep(folder, '[\\/]+$', ''), {'\', '/'});
@@ -66,33 +97,80 @@ folderId = regexprep(parts{end}, '_+$', '');
 for r = 1:numel(rig)
     rigFile = fullfile(folder, rig(r).name);
     w = whos('-file', rigFile);
-    if ~all(ismember({'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois'}, {w.name}))
-        % SV, November 29, 2026: I added (a rig file from the old FCXD app has exp_ID / session_info but no cueframes
-        % and no NumFrames)
-        if any(ismember({'exp_ID', 'session_info'}, {w.name})), oldFormat = true; end
-        %
+    % SV, December 5, 2026: I changed
+    % if ~all(ismember({'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois'}, {w.name}))
+    %     % SV, November 29, 2026: I added (a rig file from the old FCXD app has exp_ID / session_info but no cueframes
+    %     % and no NumFrames)
+    %     if any(ismember({'exp_ID', 'session_info'}, {w.name})), oldFormat = true; end
+    %     %
+    %     continue;      % not a rig session file
+    % end
+    % % SV, November 26, 2026: I changed
+    % % R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois');
+    % % to this:  (also the ts clock rows and the tone / shock lengths, for S.shockSec)
+    % R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois');
+    % more = intersect({'ts', 'cs_dur', 'us_dur'}, {w.name});
+    % if ~isempty(more), R2 = load(rigFile, more{:}); for q = 1:numel(more), R.(more{q}) = R2.(more{q}); end, end
+    % %
+    % stamp = regexp(char(R.session_info.video_file), 'camera_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}', 'match', 'once');
+    % if isempty(stamp), continue; end
+    % k = find(contains(qtNames, [stamp '_live_quicktrack']), 1);
+    % if isempty(k)
+    %     continue;      % this run has no live tracking (QuickTrack off, or before v1.6.0)
+    % end
+    % qtFile = fullfile(qtf(k).folder, qtf(k).name);
+    % Q = load(qtFile, 'QT');
+    % Q = Q.QT;
+    % to this (1.2.0: DeepLabCut for FCXD_SVv1 sessions; the old FCXD app's sessions through BehaviorDEPOT. Sam's
+    % PVFP rig files have cueframes, NumFrames, ts, cs_dur and us_dur, but no session_info and no rois):
+    names = {w.name};
+    isNew = all(ismember({'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois'}, names));
+    isOld = ~isNew && all(ismember({'exp_ID', 'cueframes', 'NumFrames'}, names));
+    if ~isNew && ~isOld
+        if any(ismember({'exp_ID', 'session_info'}, names)), oldFormat = true; end
         continue;      % not a rig session file
     end
-    % SV, November 26, 2026: I changed
-    % R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois');
-    % to this:  (also the ts clock rows and the tone / shock lengths, for S.shockSec)
-    R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois');
-    more = intersect({'ts', 'cs_dur', 'us_dur'}, {w.name});
-    if ~isempty(more), R2 = load(rigFile, more{:}); for q = 1:numel(more), R.(more{q}) = R2.(more{q}); end, end
-    %
-    stamp = regexp(char(R.session_info.video_file), 'camera_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}', 'match', 'once');
-    if isempty(stamp), continue; end
-    k = find(contains(qtNames, [stamp '_live_quicktrack']), 1);
-    if isempty(k)
-        continue;      % this run has no live tracking (QuickTrack off, or before v1.6.0)
+    if isNew
+        R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames', 'session_info', 'rois');
+    else
+        R = load(rigFile, 'exp_ID', 'cueframes', 'NumFrames');
     end
-    qtFile = fullfile(qtf(k).folder, qtf(k).name);
-    Q = load(qtFile, 'QT');
-    Q = Q.QT;
+    more = intersect({'ts', 'cs_dur', 'us_dur'}, names);
+    if ~isempty(more), R2 = load(rigFile, more{:}); for q = 1:numel(more), R.(more{q}) = R2.(more{q}); end, end
+    Q = []; qtFile = ''; src = 'QuickTrack'; trackNote = ''; rewardTol = 5;
+    if isNew
+        stamp = regexp(char(R.session_info.video_file), 'camera_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}', 'match', 'once');
+        if isempty(stamp), continue; end
+        k = find(contains(qtNames, [stamp '_live_quicktrack']), 1);
+        if strcmpi(opts.tracking, 'dlc') || isempty(k)
+            [dlcFile, trackNote] = fplot.dlc_find(folder, stamp, opts.root);
+            if ~isempty(dlcFile)
+                Q = dlcTrack(dlcFile, R);
+                qtFile = dlcFile; src = 'DeepLabCut';
+            end
+        end
+        if isempty(Q)
+            if isempty(k)
+                continue;      % this run has no live tracking (QuickTrack off, or before v1.6.0) and no DLC .csv
+            end
+            qtFile = fullfile(qtf(k).folder, qtf(k).name);
+            Q = load(qtFile, 'QT');
+            Q = Q.QT;
+            src = 'QuickTrack';
+        end
+    else
+        oldFormat = true;
+        [R, Q, qtFile, stamp, whyOld] = oldAppRun(folder, R);
+        if isempty(Q), continue; end
+        src = 'DeepLabCut (BehaviorDEPOT)';
+        rewardTol = 15;     % the old app's reward log name can be ~7 s before the camera's (PVFP_28 TrainD1)
+    end
+    %
 
     S = struct();
     S.folder = folder;
     S.files = struct('rig', rigFile, 'quicktrack', qtFile);
+    S.tracking = src; S.trackNote = trackNote;     % SV, December 5, 2026: I added (1.2.0: where the track came from)
     S.id = folderId;
     S.idInFile = char(R.exp_ID);
     [S.mouse, S.group, S.day] = parseId(S.id);
@@ -161,7 +239,11 @@ for r = 1:numel(rig)
     % too, so the pokes and rewards go by the rate instead)
     if isscalar(fpsSaved) && isfinite(fpsSaved) && S.fps ~= fpsSaved, S.frameTimes = []; end
     %
-    [S.pokes, S.rewards, S.rewardLog] = readRewards(folder, stamp, rigFile, S.frameTimes, S.fps);
+    % SV, December 5, 2026: I changed
+    % [S.pokes, S.rewards, S.rewardLog] = readRewards(folder, stamp, rigFile, S.frameTimes, S.fps);
+    % to this (the old app's reward log stamp can sit ~7 s from the camera's):
+    [S.pokes, S.rewards, S.rewardLog] = readRewards(folder, stamp, rigFile, S.frameTimes, S.fps, rewardTol);
+    %
     % the live tracker's own settings, so distance matches the Run tab (FcxdLiveTracker.pathCum)
     S.maxJump = 35;                                % mp4 px between tracked frames (QuickTrack default)
     if isfield(Q, 'params') && isfield(Q.params, 'MaxJump'), S.maxJump = double(Q.params.MaxJump); end
@@ -172,16 +254,107 @@ for r = 1:numel(rig)
 end
 % SV, November 29, 2026: I added
 if isempty(runs)
-    if oldFormat
+    % SV, December 5, 2026: I changed
+    % if oldFormat
+    %     why = 'its rig file is from the old FCXD app (no cueframes or NumFrames), so Plot can''t read it';
+    % else
+    %     why = 'no live QuickTrack data for its run';
+    % end
+    % to this (1.2.0: the old app's sessions with BehaviorDEPOT are read; say what is missing):
+    if ~isempty(whyOld)
+        why = whyOld;
+    elseif oldFormat
         why = 'its rig file is from the old FCXD app (no cueframes or NumFrames), so Plot can''t read it';
     else
-        why = 'no live QuickTrack data for its run';
+        why = 'no live QuickTrack data and no DeepLabCut .csv for its run';
     end
+    %
 end
 %
 end
 
-function [pokes, rewards, file] = readRewards(folder, stamp, rigFile, frameTimes, fps)
+% SV, December 5, 2026: I added the two functions below (1.2.0)
+function Q = dlcTrack(dlcFile, R)
+% A DeepLabCut .csv as the QuickTrack fields read_session uses: every video frame, the Mid-Back point, and speed and
+% freezing by QuickTrack's own rule. The clock is the session's frame times (s since camera_on, as QT.t) when the rig
+% saved believable ones, else frame / 49.972 fps (the camera's rate).
+D = fplot.read_dlc(dlcFile);
+keep = D.frame >= 1 & D.frame <= double(R.NumFrames);
+D.frame = D.frame(keep); D.xy = D.xy(keep, :); D.ok = D.ok(keep);
+fps = 49.972;
+ft = [];
+if isfield(R.session_info, 'fps_measured')
+    f0 = double(R.session_info.fps_measured);
+    if isscalar(f0) && isfinite(f0) && f0 >= 45 && f0 <= 55 && isfield(R.session_info, 'frame_times')
+        ft = double(R.session_info.frame_times(:));
+    end
+end
+if numel(ft) >= max(D.frame), t = ft(D.frame); else, t = (D.frame - 1) / fps; end
+px = NaN;
+if isfield(R.rois, 'px2cm'), px = double(R.rois.px2cm); end
+[spd, frz] = fplot.freeze_rule(t, D.xy, D.ok, px);
+Q = struct('frame', D.frame, 't', t, 'ok', D.ok, 'freezing', frz, 'speed_cm_s', spd, 'MidBack', D.xy.', ...
+    'params', struct('MaxJump', 35), 'minStepCm', 0.5);
+end
+
+function [R, Q, qtFile, stamp, why] = oldAppRun(folder, R)
+% An old FCXD app session through BehaviorDEPOT (Sam's BehDEPOT_Analysis_SVv5 recipe). Fills the R fields the new
+% app saves (session_info.video_file / started, rois) and a QuickTrack-like Q. Q = [] and why = the reason when the
+% session has no BehaviorDEPOT folder.
+Q = []; qtFile = ''; why = '';
+mp4 = dir(fullfile(folder, '*camera_*.mp4'));
+stamp = '';
+if ~isempty(mp4)
+    stamp = regexp(mp4(1).name, 'camera_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}', 'match', 'once');
+end
+R.session_info = struct('video_file', '', 'started', []);
+if ~isempty(mp4), R.session_info.video_file = mp4(1).name; end
+if isfield(R, 'ts') && isfield(R.ts, 'camera_on') && ~isempty(R.ts.camera_on)
+    R.session_info.started = double(R.ts.camera_on(1, :));
+end
+an = dir(fullfile(folder, '*_analyzed'));
+an = an([an.isdir]);
+an = an(arrayfun(@(a) all(isfile(fullfile(folder, a.name, {'Behavior.mat', 'Params.mat', 'Tracking.mat'}))), an));
+if isempty(an)
+    why = 'its rig file is from the old FCXD app (no zones saved) and it has no BehaviorDEPOT _analyzed folder';
+    return;
+end
+ad = fullfile(folder, an(1).name);
+P = load(fullfile(ad, 'Params.mat'), 'Params'); P = P.Params;
+B = load(fullfile(ad, 'Behavior.mat'), 'Behavior'); B = B.Behavior;
+T = load(fullfile(ad, 'Tracking.mat'), 'Tracking'); T = T.Tracking;
+names = cellstr(string(P.roi_names));
+polys = cell(1, numel(names));
+for j = 1:numel(names)
+    if isfield(B, 'Spatial') && isfield(B.Spatial, names{j}) && isfield(B.Spatial.(names{j}), 'ROI')
+        polys{j} = double(B.Spatial.(names{j}).ROI);         % Sam's script: the primary source
+    else
+        polys{j} = double(P.roi{j});
+    end
+end
+R.rois = struct('names', {names}, 'mp4', {polys}, 'px2cm', double(P.px2cm));
+xy = double(T.Smooth.MidBack).';
+n = min(size(xy, 1), double(R.NumFrames));
+xy = xy(1:n, :);
+frame = (1:n)';
+ok = all(isfinite(xy), 2);
+t = (frame - 1) / 49.972;
+spd = fplot.freeze_rule(t, xy, ok, double(P.px2cm));
+fz = logical(B.Freezing.Vector(:));
+frz = false(n, 1);
+frz(1:min(n, numel(fz))) = fz(1:min(n, numel(fz)));
+Q = struct('frame', frame, 't', t, 'ok', ok, 'freezing', frz, 'speed_cm_s', spd, 'MidBack', xy.', ...
+    'params', struct('MaxJump', 35), 'minStepCm', 0.5);
+qtFile = ad;
+end
+%
+
+% SV, December 5, 2026: I changed
+% function [pokes, rewards, file] = readRewards(folder, stamp, rigFile, frameTimes, fps)
+% to this (+ tol, s between the reward log's stamp and the camera's; 5 as before):
+function [pokes, rewards, file] = readRewards(folder, stamp, rigFile, frameTimes, fps, tol)
+if nargin < 6, tol = 5; end
+%
 % Poke and pump frames from <ID>_reward_data_YYYYMMDD_HHMMSS.txt (the stamp = camera start, as in the video name).
 % Same parsing as the video info bar (fcxd_build_encode_job.loadRewardLog, FCXD_SVv1): times from the start_ttl
 % line, plus (rewardArduino_on - camera_on); poke = IR beam goes to state 0 (broken); reward = a pump on (state 0)
@@ -198,7 +371,11 @@ for i = 1:numel(f)
     s = regexp(f(i).name, '_reward_data_(\d{8}_\d{6})\.txt$', 'tokens', 'once');
     if isempty(s), continue; end
     dtSec = abs(datenum(s{1}, 'yyyymmdd_HHMMSS') - tCam) * 86400;
-    if dtSec <= 5 && dtSec < best, best = dtSec; file = fullfile(folder, f(i).name); end
+    % SV, December 5, 2026: I changed
+    % if dtSec <= 5 && dtSec < best, best = dtSec; file = fullfile(folder, f(i).name); end
+    % to this (tol):
+    if dtSec <= tol && dtSec < best, best = dtSec; file = fullfile(folder, f(i).name); end
+    %
 end
 if isempty(file), return; end
 T = load(rigFile, 'ts');

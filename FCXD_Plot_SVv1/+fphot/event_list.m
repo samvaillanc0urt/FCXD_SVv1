@@ -84,12 +84,32 @@ L = [ ...
 % SV, December 5, 2026: I added (the TMS tab; windows = Sam's Photometry_Analysis_TMS_SVv8: TRANGE_pre 2, TRANGE_post
 % 8, baseline [-2 0], AUC_WIN1 [0 4], AUC_WIN2 [4 8]; Whole session = his whole-session page, 5 s baseline, 2-min bins)
 T = [ ...
+    % SV, December 7, 2026: I changed
+    % item('tms_train',     'TMS train',                     'TMS',      {'Every train'}, ...
+    %      2, 8, [-2 0], [0 4], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8')
+    % to this (Sam: "For the TMS train, default the AUC to be the entire 0 to 8 seconds and default the AUC2 to be 0 to
+    % 4 seconds", then "Also default the baseline to be minus 1.5 to minus 0.5"; the trace stays v8's -2 to 8 s):
     item('tms_train',     'TMS train',                     'TMS',      {'Every train'}, ...
-         2, 8, [-2 0], [0 4], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8')
+         2, 8, [-1.5 -0.5], [0 8], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8')
+    %
+    % SV, December 7, 2026: I changed
+    % item('tms_session',   'Whole session',                 'TMS',      {}, ...
+    %      0, 0, [0 0], [0 0], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8, whole-session page')
+    % to this (its baseline is now Sam's to set, from v8's 5 s before the first train):
+    % SV, December 7, 2026: I changed
+    % item('tms_session',   'Whole session',                 'TMS',      {}, ...
+    %      0, 0, [-5 0], [0 0], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8, whole-session page')
+    % to this (Sam, on his Baseline row of -70 to -10 s: "set these baselines as default For a whole session"):
     item('tms_session',   'Whole session',                 'TMS',      {}, ...
-         0, 0, [0 0], [0 0], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8, whole-session page')
+         0, 0, [-70 -10], [0 0], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8, whole-session page')
+    %
+    %
     ];
-T(1).auc2 = [4 8];
+% SV, December 7, 2026: I changed
+% T(1).auc2 = [4 8];
+% to this (Sam's new default, above):
+T(1).auc2 = [0 4];
+%
 [T.tab] = deal('tms');
 if nargin < 1, which = 'pma'; end
 switch which

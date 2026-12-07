@@ -2,7 +2,11 @@
 % function E = load_experiment(root, progressFcn)
 % to this (Sam: "i only want it to calculate when i go to that behavior tab and click 'calculate'"; "protect cpu
 % usage for the ongoing experiment"): a list-only mode for opening a folder, and reading chosen days only
-function E = load_experiment(root, progressFcn, onlyDays)
+% SV, December 5, 2026: I changed
+% function E = load_experiment(root, progressFcn, onlyDays)
+% to this (+ tracking, FCXD_Plot_SVv1.2.0: 'quicktrack' (default) or 'dlc'; see fplot.read_session):
+function E = load_experiment(root, progressFcn, onlyDays, tracking)
+%
 %
 % FPLOT.LOAD_EXPERIMENT  Read every session with live QuickTrack data in one experiment folder.
 %
@@ -27,8 +31,18 @@ function E = load_experiment(root, progressFcn, onlyDays)
 
 if nargin < 2, progressFcn = []; end
 if nargin < 3, onlyDays = []; end
+if nargin < 4 || isempty(tracking), tracking = 'quicktrack'; end      % SV, December 5, 2026: I added
+% SV, December 5, 2026: I added (1.2.0). The list-only E also has, per session, qt / dlc / bdepot (which tracks it
+% has: live QuickTrack, a DeepLabCut .csv in it or in the experiment's DLC Data folder, BehaviorDEPOT's _analyzed
+% folder), and E.hasDlc = any session with a DeepLabCut .csv (the Plot tab then shows its Tracking switch).
+% E.tracking = the source asked for. A read E's runs say theirs in runs.tracking.
 listOnly = ischar(onlyDays) && strcmpi(onlyDays, 'none');
-E = struct('root', root, 'days', {{}}, 'runs', {{}}, 'groups', {{}}, 'notes', {{}});
+% SV, December 5, 2026: I changed
+% E = struct('root', root, 'days', {{}}, 'runs', {{}}, 'groups', {{}}, 'notes', {{}});
+% to this (+ tracking, hasDlc):
+E = struct('root', root, 'days', {{}}, 'runs', {{}}, 'groups', {{}}, 'notes', {{}}, 'tracking', tracking, ...
+    'hasDlc', false);
+%
 top = dir(root);
 top = top([top.isdir] & ~startsWith({top.name}, {'.', '_'}));
 % one token only: R2020b drops tokens inside optional groups (seen in FCXD_SVv1 v1.5.7, versionNum)
@@ -67,7 +81,11 @@ for c = 1:size(cand, 1)
         % SV, November 29, 2026: I changed
         % runs = fplot.read_session(folder);
         % to this (the reason, for the note below):
-        [runs, whyNot] = fplot.read_session(folder);
+        % SV, December 5, 2026: I changed
+        % [runs, whyNot] = fplot.read_session(folder);
+        % to this (the tracking source, and the experiment folder for its DLC Data folder):
+        [runs, whyNot] = fplot.read_session(folder, struct('tracking', tracking, 'root', root));
+        %
         %
     catch e
         E.notes{end + 1, 1} = sprintf('%s: could not be read (%s)', shortName(folder), e.message);
@@ -83,6 +101,14 @@ for c = 1:size(cand, 1)
     end
     [S, why] = fplot.pick_run(runs);
     if ~isempty(why), E.notes{end + 1, 1} = sprintf('%s: %s', shortName(folder), why); end
+    % SV, December 5, 2026: I added (1.2.0: a track from somewhere other than the source asked for, and DLC notes)
+    if isfield(S, 'tracking') && ~strcmpi(S.tracking, ternary(strcmpi(tracking, 'dlc'), 'DeepLabCut', 'QuickTrack'))
+        E.notes{end + 1, 1} = sprintf('%s: tracked by %s', shortName(folder), S.tracking);
+    end
+    if isfield(S, 'trackNote') && ~isempty(S.trackNote)
+        E.notes{end + 1, 1} = sprintf('%s: %s', shortName(folder), S.trackNote);
+    end
+    %
     if ~strcmp(S.id, regexprep(S.idInFile, '_+$', ''))
         E.notes{end + 1, 1} = sprintf('%s: the .mat inside says %s (renamed?); the folder name is used', ...
             shortName(folder), S.idInFile);
@@ -115,6 +141,7 @@ function E = listFolders(E, cand)
 % SV, November 20, 2026: I added. The quick listing for Open folder: which days, which mice and groups, which
 % sessions have a live QuickTrack file. Nothing is opened (folder names and listings only).
 byDay = containers.Map();
+dlcData = dlcDataFiles(E.root);                      % SV, December 5, 2026: I added (the DLC Data folder's .csv names)
 for c = 1:size(cand, 1)
     folder = cand{c, 1};
     parts = strsplit(folder, {'\', '/'});
@@ -123,9 +150,24 @@ for c = 1:size(cand, 1)
         dt = regexpi(parts{end - 1}, '^(sham|tms)_', 'tokens', 'once');
         if ~isempty(dt), group = lower(dt{1}); end
     end
-    live = ~isempty(dir(fullfile(folder, 'quicktrack', '*_live_quicktrack.mat')));
-    if ~live, E.notes{end + 1, 1} = sprintf('%s: no live QuickTrack data (skipped)', shortName(folder)); end
-    s = struct('mouse', mouse, 'group', group, 'folder', folder, 'live', live);
+    % SV, December 5, 2026: I changed
+    % live = ~isempty(dir(fullfile(folder, 'quicktrack', '*_live_quicktrack.mat')));
+    % if ~live, E.notes{end + 1, 1} = sprintf('%s: no live QuickTrack data (skipped)', shortName(folder)); end
+    % s = struct('mouse', mouse, 'group', group, 'folder', folder, 'live', live);
+    % to this (1.2.0: a session with a DeepLabCut .csv or BehaviorDEPOT's _analyzed folder counts too; listings only):
+    qt = ~isempty(dir(fullfile(folder, 'quicktrack', '*_live_quicktrack.mat')));
+    csvs = dir(fullfile(folder, '*.csv'));
+    dlc = any(~cellfun(@isempty, regexpi({csvs.name}, 'DLC', 'once')));
+    if ~dlc && ~isempty(dlcData), dlc = sessionInDlcData(folder, dlcData); end
+    an = dir(fullfile(folder, '*_analyzed'));
+    bdepot = any([an.isdir]);
+    live = qt || dlc || bdepot;
+    if ~live
+        E.notes{end + 1, 1} = sprintf('%s: no live QuickTrack data and no DeepLabCut .csv (skipped)', shortName(folder));
+    end
+    E.hasDlc = E.hasDlc || dlc || bdepot;
+    s = struct('mouse', mouse, 'group', group, 'folder', folder, 'live', live, 'qt', qt, 'dlc', dlc, 'bdepot', bdepot);
+    %
     day = cand{c, 2};
     if isKey(byDay, day), byDay(day) = [byDay(day), s]; else, byDay(day) = s; end
 end
@@ -136,6 +178,29 @@ E.loaded = false(1, numel(E.days));
 g = {};
 for d = 1:numel(E.list), g = [g, {E.list{d}([E.list{d}.live]).group}]; end %#ok<AGROW>
 E.groups = unique(g, 'stable');
+end
+
+% SV, December 5, 2026: I added the two functions below (1.2.0, the experiment's DLC Data folder, Sam's pick C)
+function names = dlcDataFiles(root)
+names = {};
+if isempty(root) || ~isfolder(root), return; end
+top = dir(root);
+top = top([top.isdir] & ~cellfun(@isempty, regexpi({top.name}, '^dlc[ _-]?data$', 'once')));
+for i = 1:numel(top)
+    L = dir(fullfile(root, top(i).name, '*.csv'));
+    names = [names, {L.name}]; %#ok<AGROW>
+end
+end
+
+function tf = sessionInDlcData(folder, names)
+% a .csv in DLC Data carries this session's camera_YYYY-MM-DD_HH-MM-SS (from any file name in the session or its
+% QuickTrack folder that has it: the .mp4, the raw .avi, the QuickTrack files; a session can lack the .mp4)
+tf = false;
+v = [dir(fullfile(folder, '*camera_*')); dir(fullfile(folder, 'quicktrack', '*camera_*'))];
+for k = 1:numel(v)
+    st = regexp(v(k).name, 'camera_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}', 'match', 'once');
+    if ~isempty(st) && any(contains(names, st)), tf = true; return; end
+end
 end
 
 function list = sortByMouse(list)

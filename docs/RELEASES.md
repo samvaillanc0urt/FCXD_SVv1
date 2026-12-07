@@ -27,19 +27,19 @@ This folder is never edited. A fix = a new version number.
 The rig syncs from here: My Projects\FCXD Pipeline\FCXD_SVv1\dev\sync_installed\sync_to_installed.ps1
 ```
 
-## FCXD_Plot_SVv1 1.1.4 (2026-12-05)
+## FCXD_Plot_SVv1 1.3.2 (2026-12-07)
 
 ```
-version:   1.1.4 (2026-12-05)
-released:  2026-12-05 13:55
-checks:    329/329 R2020b (release_1.1.4_2020b.log, now with check_preference 16/16); check_phot_conflict 8/8; checkcode 0
-installed_check: plot_install_check 7/7 R2020b (core 1.7.4, 1.7.5); phot_in_core_check 4/4 R2020b (1.7.4, 1.7.5); R2026a not run (its -batch in-core check stalls on Cajal since 12-04)
-sha256:    eb975f7cccddca88acc61c8abe97b998bff71d2897038d6f12231e0b5e8c7299
-bytes:     3778570
+version:   1.3.2 (2026-12-07)
+released:  2026-12-07 13:51
+checks:    383/383 R2020b (release_1.3.2_2020b.log, check_tms_view 44/44) + check_phot_conflict 8/8; after the red status line check_tms_view + check_shell 49/49; checkcode 0
+installed_check: R2020b: 7/7 beside core v1.7.4 and v1.7.5, in-core Photometry 4/4 each (release_132)
+sha256:    ee4ec27d242c489761cf2c875d0ce9cb4d436431c5ff4c6aeac9343e3fe9474a
+bytes:     3642450
 new:
-  - Behavior: a PREFERENCE section, five pages. Platform vs reward (%) and Place preference (%), the reward zone minus the platform (Gongwer et al. 2026 Cell Fig 1K-L, Sam's pma_extractor_SVv12 Reward Preference)
-  - Behavior: Reward, tone vs ITI (%), Tone preference (%) (reward zone in each tone minus in its ITI), and Platform, tone vs ITI (%)
-  - Behavior: the paired pages show two bars per day and group with a line per mouse, and Show numbers lists both numbers; the preferences have a y axis below 0 with a 0 line, Y max caps both ends
+  - One group per mouse in every view: its TMS day group (Tms / Sham folders or the TMS ticks), else its first conflict day naming one; habituation days split by group too
+  - A Day folder naming another group is a mismatch: red bold status line, each one in Notes, plotted in the TMS-day group
+  - Groups follow new TMS ticks, another TMS day, or Check again at once (Calculate lights)
 
 This folder is never edited. A fix = a new version number.
 Install: double-click FCXD_Plot_SVv1.mlappinstall (MATLAB R2020b or later). FCXD_SVv1 v1.7.0+ then shows a Plot tab.

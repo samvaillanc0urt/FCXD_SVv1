@@ -10,7 +10,7 @@ It has three tabs, in two apps.
 |---|---|---|---|
 | **Design** | session timing, tones, shock, and reward schedule, from presets | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
 | **Run** | camera, zones (ROIs), live tracking, Launch, and the video jobs | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
-| **Plot** | behavior plots from the live tracking data and fiber photometry plots (TMS days too), one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.1.4 (2026-12-05) |
+| **Plot** | behavior plots from the live tracking data (or DeepLabCut) and fiber photometry plots (TMS days too), one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.3.2 (2026-12-07) |
 
 The Plot tab is a separate add-on with its own installer. Without it, FCXD_SVv1 shows Design and Run only.
 
@@ -39,8 +39,9 @@ Run the steps in order for each session. Every step is a button in the app, so y
 1. From this repo's **Releases**, download `FCXD_SVv1.mlappinstall` and, for the Plot tab, `FCXD_Plot_SVv1.mlappinstall`.
 2. Double-click each one. MATLAB opens and asks to install.
 3. Start it from MATLAB's **APPS** tab with **FCXD_SVv1**. `FCXD_SVv1('simulate')` runs it with no hardware.
+4. To plot only, start **FCXD_Plot_SVv1** from the APPS tab. With FCXD_SVv1 1.7.6 or later it opens on the Plot tab without starting the rig (camera and Arduinos). With an older FCXD_SVv1 it opens the Plot window on its own.
 
-To update an installed app, install the new release the same way, with MATLAB otherwise idle. Saved presets live in `Documents\MATLAB\FCXD_SVv1\presets` and the Plot tab's colours in `Documents\MATLAB\FCXD_Plot_SVv1`, so a reinstall keeps them.
+To update an installed app, install the new release the same way, with MATLAB otherwise idle. Saved presets live in `Documents\MATLAB\FCXD_SVv1\presets` and the Plot tab's colors in `Documents\MATLAB\FCXD_Plot_SVv1`, so a reinstall keeps them.
 
 To run from this code instead of an installer, see [Setup from the code](#setup-from-the-code).
 
@@ -91,14 +92,19 @@ Each session gets its own folder, made by the app from the Experiment ID.
 │   │       └── <video>_track_freezing_map.png
 │   └── Fib.PMA_02_TrainD2_SV_Nov16\
 ├── TrainD3\ · TrainD4\ · Retr\ · HabD1\ …
-└── <group>_<Day>\og_large_vids\                raw .avi files, moved here after compression
+├── <group>_<Day>\og_large_vids\                raw .avi files, moved here after compression
+├── TMS day\                                    added by hand, TMS anywhere in its name (photometry)
+│   └── Tms1\ · Sham1\ · Tms10\ · Sham10\        optional, each recording's group and session
+└── DLC Data\                                   added by hand, DeepLabCut .csv files (optional)
 ```
 
 **Rules that matter**
 - The Experiment ID is `Subject_group_Day_Initials_MonDD`, for example `PVFP_01_tms_TrainD1_SV_Nov10`. The group (`sham` or `tms`) is optional. Without one, every mouse is plotted as one group, "All mice".
+- Each mouse keeps one group on every day. It comes from the TMS day (its `Tms` and `Sham` folders, or the mice ticked as TMS), else from the first Day folder that names a group. A Day folder that names a different group is a mismatch. The status line turns red and Notes lists each one.
 - Day names are `HabD1`, `HabD2`, …, `TrainD1`, …, and `Retr`. The Plot tab groups days by these names.
 - Test runs with no data are named `test1`, `test2`, … and go to `<Record to>\test_runs\`.
-- For photometry, drop each day's TDT recordings (the block folders, any name) into its Day folder, next to the session folders. A TMS day's recordings go in a folder whose name starts with `TMS`, next to the Day folders.
+- For photometry, drop each day's TDT recordings (the block folders, any name) into its Day folder, next to the session folders. A TMS day's recordings go in a folder with `TMS` anywhere in its name, next to the Day folders, either straight in or in `Tms1`, `Tms10`, `Sham1`, and `Sham10` folders.
+- For DeepLabCut, put each session's DLC `.csv` in its session folder or in one `DLC Data` folder next to the Day folders.
 
 ## Steps
 
@@ -128,6 +134,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 
 ### 4 · Plot tab (FCXD_Plot_SVv1)
 - **Open folder** lists the experiment's days, mice, and groups. Nothing is read or calculated until you click **Calculate**.
+- **Tracking** switches between QuickTrack and DeepLabCut (Mid-Back point, the saved zone outlines, and QuickTrack's own speed and freezing rule), kept for each experiment. Sessions from the older FCXD_Reward_PMA app are read through BehaviorDEPOT.
 - Pick a behavior, tick the days, and pick the bins (each tone, 3 tones, or all tones) and the zone.
 - Rows are Tone ON (during each tone) and Tone OFF (the ITI after it). The time course is on the left and the per-day bars on the right, with each mouse, the mean, and the SEM.
 
@@ -148,12 +155,13 @@ Each session gets its own folder, made by the app from the Experiment ID.
 
 #### Photometry
 - The **Behavior | Photometry** switch at the top shows the fiber photometry for the same days and mice. Each TDT recording is paired with its session by mouse and start time, and nothing is moved or renamed.
-- Pick an event (tone onset on or off the platform, shocked or avoided, zone entries and exits, reward given, pokes, freezing onset and end, or a whole session), set the windows (trace, baseline, and AUC), and click **Calculate**. Each row is one side of the event and each column a day, with the group mean ± SEM and each mouse's AUC across days. Drag the baseline and AUC strips to move them.
+- Pick an event (tone onset on or off the platform, shocked or avoided, zone entries and exits, reward given, pokes, freezing onset and end, or a whole session), set the windows (trace, baseline, and AUC), and click **Calculate**. Each row is one side of the event and each column a day, with the group mean ± SEM and each mouse's AUC across days. Drag the baseline and AUC strips to move them. Each strip has its name written inside, and AUC 2 has its own lane, so overlapping windows stay readable.
 - The maths follow PMA_photometry_complete_SVv1 (415 nm fit, z-score to the baseline, and AUC). The first 3 s of each recording are never used.
 
 #### TMS days
-- Pick **TMS train** or **Whole session** in the TMS section of the Event menu, and tick the TMS mice in the TMS day panel. The other mice are plotted as sham.
-- TMS train plots each train from 2 s before to 8 s after its start, z-scored to the 2 s before, with AUC 0 to 4 s and 4 to 8 s and one panel per session. Whole session z-scores each recording to the 5 s before its first train and gives the AUC of each 2-min bin.
+- Pick **TMS train** or **Whole session** in the TMS section of the Event menu. With `Tms1` and `Sham1` folders the groups come from them. Otherwise tick the TMS mice in the TMS day panel, and the other mice are plotted as sham.
+- **TMS train** plots each train from 2 s before to 8 s after its start, z-scored to −1.5 to −0.5 s, with the AUC over 0 to 8 s and AUC 2 over 0 to 4 s. Session 1 and Session 10 sit side by side, each followed by its own AUC panel.
+- **Whole session** z-scores each recording to a baseline you set, by default 70 to 10 s before the first train. A second baseline segment (600 to 660 s by default) can be ticked on, and the two are pooled. It gives the AUC of the baseline and of each 2-min bin, and the x axis runs to 11 min.
 - The maths follow Photometry_Analysis_TMS_SVv8, except that the first 3 s are never used and the 415 nm fit is done in double precision.
 
 ## Reward Arduino
@@ -166,7 +174,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 | App | Version | Installer SHA256 |
 |---|---|---|
 | FCXD_SVv1 | 1.7.4 (2026-11-26) | `79f6369f…a758e7` |
-| FCXD_Plot_SVv1 | 1.1.4 (2026-12-05) | `eb975f7c…8c7299` |
+| FCXD_Plot_SVv1 | 1.3.2 (2026-12-07) | `ee4ec27d…e9474a` |
 
 What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both apps check each other's version (API 1).
 
