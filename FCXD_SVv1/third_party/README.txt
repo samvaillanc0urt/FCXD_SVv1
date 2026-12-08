@@ -16,7 +16,7 @@ ffmpeg\           ffmpeg 8.1.1 "essentials" build (gyan.dev): bin\ffmpeg.exe + b
 TDTMatlabSDK\     TDT MATLAB SDK (TDTbin2mat): reads TDT photometry blocks in the analysis.
                   Without its rms.m (2026-11-11): in the installed app it came before MATLAB's
                   own rms. Only TDTfft used it, and MATLAB's rms does the same for a vector.
-                  The full SDK is in PMA_Software\TDTMatlabSDK-master.
+                  The full SDK is in PMA Software\TDTMatlabSDK-master.
 
 ArduinoIDE\       Arduino IDE 2.3.6, zipped (one 202 MB file instead of 6,379). Not used by
                   the app: it is for putting reward_fcxd.ino on the reward Arduino.

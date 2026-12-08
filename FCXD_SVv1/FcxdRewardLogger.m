@@ -20,7 +20,7 @@ classdef FcxdRewardLogger < handle
     %   "SCHEDULE every_poke" and checks the reply (Schedule, ScheduleReply).
     %   The sketch also writes the schedule as line 2 of the .txt, right after
     %   start_ttl. open(port) alone still works with the old sketches.
-    %   Protocol: My Projects\FCXD Pipeline\FCXD_SVv1\dev\reward_schedule\SPEC.md
+    %   Protocol: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\dev\reward_schedule\SPEC.md
     %
 
     % SV, November 11, 2026: I added

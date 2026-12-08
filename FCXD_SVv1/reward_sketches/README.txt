@@ -13,7 +13,7 @@ reward_fcxd\reward_fcxd.ino   (FCXD_SVv1 v1.4 and newer need this one)
                           600 ms pump at the next beam break, then a 5 s timeout
     With no command (e.g. FCXD_SVv1 v1.3 or older) it runs Variable interval.
     Same pins and JSON log lines as the two below, plus one schedule_... line right
-    after start_ttl. Protocol and tests: My Projects\FCXD Pipeline\FCXD_SVv1\dev\
+    after start_ttl. Protocol and tests: Materials & Methods\PMA Software\FCXD development\FCXD_SVv1\dev\
     reward_schedule\SPEC.md (Claude Projects).
 
 reward_every_poke\reward_every_poke.ino   (the rig used this one in Nov 2026, up to v1.3)

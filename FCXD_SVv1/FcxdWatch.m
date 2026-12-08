@@ -6,7 +6,7 @@ classdef FcxdWatch < handle
     %   tracking settings and run it again"; "an option to track just 1 video at a time"; segments: "for certain
     %   segments where the tracking is wrong, i can adjust the settings for just the segment". Picks: settings for that
     %   session only; speed 1x / 2x / as fast as it can; layout A (the player under the video).
-    %   Spec: My Projects\FCXD Pipeline\FCXD_SVv1\design\v173 Re-track Watch mode (Sam 2026-11-21).md
+    %   Spec: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\design\v173 Re-track Watch mode (Sam 2026-11-21).md
     %
     %   The session is read and saved exactly as a background re-track (fcxd_retrack_prep / fcxd_retrack_save); the
     %   tracker is the live tracker. The track can go back: a checkpoint of the tracker every 50 frames
@@ -40,6 +40,25 @@ classdef FcxdWatch < handle
         SpeedX = NaN            % measured, x live
         MeasT = []; MeasK = []  % for SpeedX: times and frames of the last ticks
         ShowT = uint64(0)       % the last picture shown (Max: not more than ~20 pictures / s)
+        % SV, December 2, 2026: I added
+        % (v1.7.5) The last frame the tracker read, kept so showing a picture needs no second read. Max mode used to
+        % call showCur(), which reads frame Cur AGAIN: on the .mp4 that is a backwards seek, so h265 re-decodes from
+        % the previous keyframe. Measured on Cajal, SDIG_01 HabD1 (dev\retrack_qc\watch_speed_probe.m):
+        % 96.45 ms EVERY PICTURE to re-read, against 0.07 ms to draw the frame already in hand. That one re-read was
+        % most of Max mode's time, which is why "as fast as it can" ran slower than the 2x setting.
+        LastFr = []             % the frame at LastFrK, as read (camera size, one plane)
+        LastFrK = 0             % which frame LastFr is (0 = none)
+        %
+        % SV, December 2, 2026: I added
+        % (v1.7.5) Max mode measures what a picture costs ON THIS SCREEN and spaces the pictures so drawing never
+        % takes more than PicShare of the time. Sam's floor is 2x live, and the one cost that decides it, the app's
+        % own draw, could not be measured from a headless test: there it came out at 2,580 ms a picture, which no
+        % screen would show, and the only real evidence (this file's Nov 21 note that drawing every frame halved the
+        % speed) puts it near 9 ms, right on the floor at a fixed 11 pictures a second. So the app finds out for
+        % itself. A cheap draw keeps ~11 pictures a second; a dear one gives fewer pictures, never slower tracking.
+        ShowMsAvg = NaN         % running average of one picture's cost here, ms (NaN = none drawn yet)
+        PicGap = 1 / 11         % seconds between pictures in Max mode, worked out from ShowMsAvg
+        %
         OnChange = []           % @(w) called after every shown frame / state change (the app's strip)
         OnEnd = []              % @(w) called when the last frame is tracked
         LastError = []          % the last error a tick caught (it stops playing and is logged)
@@ -49,9 +68,37 @@ classdef FcxdWatch < handle
 
     properties (Constant)
         CpEvery = 50            % frames between checkpoints
-        MaxChunk = 25           % frames per tick at Max (a picture every tick)
+        % SV, December 2, 2026: I changed
+        % MaxChunk = 25           % frames per tick at Max (a picture every tick)
+        % to this. This, not MaxTrackSec, is what set the picture rate: the Max loop always tracks a whole chunk
+        % before it looks at the clock, so 25 frames at ~8 ms each meant 200 ms between pictures, about 4.6 a
+        % second, whatever MaxTrackSec said. 8 frames gives about 13 pictures a second, Biobserve Viewer III's own
+        % standard. Reading 10 frames at a time costs 2.95 ms a frame against 2.87 at 25, so the smaller chunk is
+        % paid for in read time and it is a small price (dev\retrack_qc\watch_chunk_and_rate.m, the curve 5 to 50).
+        % Measured with the 10 ms timer gap: chunk 8 gives 13.2 pictures/s at 2.11x, chunk 10 gives 11.0 at 2.20x.
+        % 10, not 8, because the blit to the screen is the one cost that cannot be measured headless, and at 13
+        % pictures/s a blit of only 5 ms would take 2.11x down to about 1.97x, under the 2x Sam asked for. At 11
+        % pictures/s the same blit leaves about 2.08x. 11 pictures/s still reads as moving video, and it is well
+        % clear of the 4.6 it managed before.
+        MaxChunk = 10           % frames per tick at Max (a picture every tick, ~11 pictures/s)
+        %
         SeekChunk = 100         % frames per tick when going forward without showing
-        MaxTrackSec = 0.25      % Max: tracking time per tick before a picture is shown (~4 pictures/s; Sam: "Faster, fewer pictures")
+        % SV, December 2, 2026: I changed
+        % MaxTrackSec = 0.25      % Max: tracking time per tick before a picture is shown (~4 pictures/s; Sam: "Faster, fewer pictures")
+        % to this. 0.25 s bought back the 104 ms that each picture wasted re-reading its frame. That re-read is gone,
+        % so a picture now costs 4.2 ms with the whole track drawn and 5.0 ms with the 10-s trail, and buying 4
+        % pictures a second with a quarter-second of tracking is no longer a trade worth making.
+        % 0.07 s gives about 13 pictures a second, which is what Biobserve Viewer III settles on as its own standard
+        % ("a frame rate of around 14 pictures per second", its manual, d_acqui_display), and it still leaves
+        % 94% of the time for tracking: measured 2.08x live with the whole track on, against 1.23x before.
+        MaxTrackSec = 0.05      % Max: tracking time per tick before a picture is shown (one MaxChunk does it)
+        % SV, December 2, 2026: I added
+        % (v1.7.5) The adaptive picture rate (see ShowMsAvg). 6% leaves 94% of the time for tracking: the measured
+        % 2.20x becomes about 2.07x at worst. A picture at least every PicGapMax seconds, however dear, so there is
+        % always something to look at.
+        PicShare = 0.06         % most of the time Max mode may spend drawing
+        PicGapMax = 10          % s, the longest gap between pictures
+        %
     end
 
     methods
@@ -104,6 +151,12 @@ classdef FcxdWatch < handle
         function tick(obj)
             % one timer tick: track (and show) the next frames. A button pressed while it runs (the picture's update
             % can let it in) is done right after it (Pending), never in the middle of tracking
+            % SV, December 2, 2026: I added
+            % (v1.7.5) A tick already queued when this object was deleted (see changed() above) would read obj.Busy
+            % on a dead object. The timer is stopped and deleted by the destructor, but a fire already in the queue
+            % still arrives.
+            if ~isvalid(obj), return; end
+            %
             if obj.Busy, return; end
             obj.Busy = true;
             cleanup = onCleanup(@() obj.tickDone()); %#ok<NASGU>
@@ -111,6 +164,15 @@ classdef FcxdWatch < handle
         end
 
         function tickDone(obj)
+            % SV, December 2, 2026: I added
+            % (v1.7.5) The tick that reaches the last frame calls OnEnd, which in the queue's own Watch saves the
+            % track and closes it, and closing deletes this object. The onCleanup in tick() then fired tickDone on
+            % a deleted object, and MATLAB printed the caught error with a full stack into Sam's log every time a
+            % session finished (seen in dev\retrack_qc\test_auto_watch_chain.m, 2026-12-02). Nothing was actually
+            % broken, but an error trace after every session is not something to hand him. Once the object is
+            % gone there is nothing to unwind: the Pending queue went with it.
+            if ~isvalid(obj), return; end
+            %
             obj.Busy = false;
             while ~isempty(obj.Pending)
                 p = obj.Pending{1}; obj.Pending(1) = [];
@@ -147,13 +209,31 @@ classdef FcxdWatch < handle
                         obj.measure(obj.Next - k0);
                     end
                 else
-                    % Max: track for ~0.15 s, then one picture (drawing every frame halved the speed in the app)
+                    % SV, December 2, 2026: I changed
+                    % % Max: track for ~0.15 s, then one picture (drawing every frame halved the speed in the app)
+                    % k0 = obj.Next; tw = tic;
+                    % while obj.Next <= obj.C.nAll && toc(tw) < obj.MaxTrackSec
+                    %     obj.advance(obj.MaxChunk, false);
+                    % end
+                    % obj.measure(obj.Next - k0);
+                    % obj.showCur();
+                    % to this. (v1.7.5) Track one short chunk every tick, so Stop and the other buttons still get in
+                    % between ticks, but draw only when PicGap has passed since the last picture. PicGap comes from
+                    % what pictures really cost on this screen (adaptPic), so drawing stays under PicShare of the time
+                    % and the tracking keeps its speed whatever the screen costs. The last frame is always shown.
                     k0 = obj.Next; tw = tic;
                     while obj.Next <= obj.C.nAll && toc(tw) < obj.MaxTrackSec
                         obj.advance(obj.MaxChunk, false);
                     end
                     obj.measure(obj.Next - k0);
-                    obj.showCur();
+                    if toc(obj.ShowT) >= obj.PicGap || obj.Next > obj.C.nAll
+                        ts = tic;
+                        obj.showCur();
+                        if ~isvalid(obj), return; end
+                        obj.adaptPic(1000 * toc(ts));
+                        obj.ShowT = tic;            % the gap is tracking time AFTER this picture, not including it
+                    end
+                    %
                 end
                 if obj.Next > obj.C.nAll
                     obj.Playing = false; obj.stopTimer();
@@ -184,10 +264,19 @@ classdef FcxdWatch < handle
                 if mod(e, obj.CpEvery) == 0 || e == obj.C.nAll, obj.Cps{end + 1} = obj.L.checkpoint(); end
             end
             obj.Dirty = true; obj.Saved = false;
+            % SV, December 2, 2026: I changed
+            % if ~isempty(fr)
+            %     obj.Cur = obj.Next - 1;
+            %     if show && (obj.Speed < 3 || toc(obj.ShowT) > 0.05), obj.show(fr(:, :, 1, end), obj.Cur); end
+            % end
+            % to this. The last frame read is kept, so Max mode can show it without reading it again (104 ms on the
+            % .mp4, measured). 1x and 2x already showed the frame in hand, which is why they ran faster than Max.
             if ~isempty(fr)
                 obj.Cur = obj.Next - 1;
-                if show && (obj.Speed < 3 || toc(obj.ShowT) > 0.05), obj.show(fr(:, :, 1, end), obj.Cur); end
+                obj.LastFr = fr(:, :, 1, end); obj.LastFrK = obj.Cur;
+                if show && (obj.Speed < 3 || toc(obj.ShowT) > 0.05), obj.show(obj.LastFr, obj.Cur); end
             end
+            %
         end
 
         function f = nextCpFrame(obj, k)
@@ -292,9 +381,23 @@ classdef FcxdWatch < handle
 
         % ------------------------------------------------------------------ showing
         function showCur(obj)
+            % SV, December 2, 2026: I changed
+            % if obj.Cur < 1, return; end
+            % fr = obj.C.read(obj.Cur, 1);
+            % if ~isempty(fr), obj.show(fr(:, :, 1, 1), obj.Cur); end
+            % to this. The frame wanted is almost always the one the tracker just read, so use it instead of reading
+            % it again: 104 ms a picture on the .mp4 (a backwards seek re-decodes from the previous keyframe) against
+            % 0.07 ms to draw what is already in hand. Stepping back or seeking still reads, as it must.
             if obj.Cur < 1, return; end
+            if ~isempty(obj.LastFr) && obj.LastFrK == obj.Cur
+                obj.show(obj.LastFr, obj.Cur); return;
+            end
             fr = obj.C.read(obj.Cur, 1);
-            if ~isempty(fr), obj.show(fr(:, :, 1, 1), obj.Cur); end
+            if ~isempty(fr)
+                obj.LastFr = fr(:, :, 1, 1); obj.LastFrK = obj.Cur;
+                obj.show(obj.LastFr, obj.Cur);
+            end
+            %
         end
 
         function show(obj, fr, k)
@@ -345,15 +448,46 @@ classdef FcxdWatch < handle
             end
         end
 
+        % SV, December 2, 2026: I added
+        function adaptPic(obj, ms)
+            % (v1.7.5) A picture just cost ms on this screen. Keep a running average and set the gap so drawing takes
+            % at most PicShare of the time: share = draw / (gap + draw) <= PicShare  ->  gap >= draw*(1-s)/s.
+            % At 3 ms a picture that is a 47 ms gap, so about 11 pictures a second once the 90 ms tick is counted;
+            % at 9 ms it is 141 ms, about 7 a second; at 2.6 s (headless MATLAB) it is the 10 s cap.
+            if ~isfinite(ms) || ms < 0, return; end
+            if isnan(obj.ShowMsAvg), obj.ShowMsAvg = ms; else, obj.ShowMsAvg = 0.7 * obj.ShowMsAvg + 0.3 * ms; end
+            gap = obj.ShowMsAvg / 1000 * (1 - obj.PicShare) / obj.PicShare;
+            obj.PicGap = min(obj.PicGapMax, max(0, gap));
+        end
+        %
+
         function changed(obj)
+            % SV, December 2, 2026: I added
+            % (v1.7.5) This object can be deleted part-way through its own work: the tick that reaches the last
+            % frame calls OnEnd, which for a Watch the queue opened saves the track and closes it, and closing
+            % deletes this object. Anything that runs afterwards and touches a property throws "Invalid or deleted
+            % object". tickDone was the first such path and this is the second (reached through play()); seen in
+            % dev\retrack_qc\test_auto_watch_chain.m on 2026-12-02, where it stopped the test outright.
+            if ~isvalid(obj), return; end
+            %
             if ~isempty(obj.OnChange), try obj.OnChange(obj); catch, end, end
         end
 
         % ------------------------------------------------------------------ the timer
         function startTimer(obj)
             if isempty(obj.Timer) || ~isvalid(obj.Timer)
-                obj.Timer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.03, 'BusyMode', 'drop', ...
+                % SV, December 2, 2026: I changed
+                % obj.Timer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.03, 'BusyMode', 'drop', ...
+                %     'TimerFcn', @(~, ~) obj.tick(), 'Name', 'FCXD_SVv1 re-track watch');
+                % to this. fixedSpacing waits a whole Period AFTER each tick ends, so this was 30 ms of idle
+                % between ticks. It did not matter at MaxChunk 25, where a tick was 250 ms of work, but it is what
+                % stopped a smaller chunk from buying a faster picture rate: measured at chunk 5, 30 of every 74 ms
+                % went on the gap, which is why 13 pictures/s came out at only 1.35x live
+                % (dev\retrack_qc\watch_chunk_and_rate.m). 10 ms still leaves the event queue a window every tick,
+                % which is what the Busy/Pending handling below is for.
+                obj.Timer = timer('ExecutionMode', 'fixedSpacing', 'Period', 0.01, 'BusyMode', 'drop', ...
                     'TimerFcn', @(~, ~) obj.tick(), 'Name', 'FCXD_SVv1 re-track watch');
+                %
             end
             if strcmp(obj.Timer.Running, 'off'), obj.TickT = tic; start(obj.Timer); end
         end

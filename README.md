@@ -8,8 +8,8 @@ It has three tabs, in two apps.
 
 | Tab | What it does | App | Version |
 |---|---|---|---|
-| **Design** | session timing, tones, shock, and reward schedule, from presets | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
-| **Run** | camera, zones (ROIs), live tracking, Launch, and the video jobs | `FCXD_SVv1/` | 1.7.4 (2026-11-26) |
+| **Design** | session timing, tones, shock, and reward schedule, from presets | `FCXD_SVv1/` | 1.7.6 (2026-12-07) |
+| **Run** | camera, zones (ROIs), live tracking, Launch, and the video jobs | `FCXD_SVv1/` | 1.7.6 (2026-12-07) |
 | **Plot** | behavior plots from the live tracking data (or DeepLabCut) and fiber photometry plots (TMS days too), one Calculate at a time | `FCXD_Plot_SVv1/` (add-on) | 1.3.2 (2026-12-07) |
 
 The Plot tab is a separate add-on with its own installer. Without it, FCXD_SVv1 shows Design and Run only.
@@ -38,8 +38,8 @@ Run the steps in order for each session. Every step is a button in the app, so y
 
 1. From this repo's **Releases**, download `FCXD_SVv1.mlappinstall` and, for the Plot tab, `FCXD_Plot_SVv1.mlappinstall`.
 2. Double-click each one. MATLAB opens and asks to install.
-3. Start it from MATLAB's **APPS** tab with **FCXD_SVv1**. `FCXD_SVv1('simulate')` runs it with no hardware.
-4. To plot only, start **FCXD_Plot_SVv1** from the APPS tab. With FCXD_SVv1 1.7.6 or later it opens on the Plot tab without starting the rig (camera and Arduinos). With an older FCXD_SVv1 it opens the Plot window on its own.
+3. Start it from MATLAB's **APPS** tab with **FCXD_SVv1**. `FCXD_SVv1('simulate')` runs it with no hardware. The MATLAB window is minimized while FCXD_SVv1 is open (R2020b to R2024b) and comes back when it closes.
+4. To plot only, start **FCXD_Plot_SVv1** from the APPS tab. It opens FCXD_SVv1 on the Plot tab without starting the rig (no Arduinos, speaker, camera, disk test, or video jobs). Clicking Design or Run asks before the rig starts.
 
 To update an installed app, install the new release the same way, with MATLAB otherwise idle. Saved presets live in `Documents\MATLAB\FCXD_SVv1\presets` and the Plot tab's colors in `Documents\MATLAB\FCXD_Plot_SVv1`, so a reinstall keeps them.
 
@@ -122,15 +122,16 @@ Each session gets its own folder, made by the app from the Experiment ID.
 - The plot under the presets shows the session with the ITIs at their average, and the table lists every event.
 
 ### 2 · Run tab
-- **Record to** is the experiment folder, and **Copy to Box** is where a copy of each session goes (empty = no copy).
-- **Edit ROIs** draws the zones (Platform, Reward, and Port, as rectangles, ovals, or point by point). They carry over to the next session. Then **Confirm ROIs**, which also takes the empty box photo.
+- The **Session** panel has the Experiment ID on top, then **Record to**, the experiment folder, and **Copy to Box**, where a copy of each session goes (empty = no copy). A folder graphic shows the template and where this session will go, and every path shows in full on hover.
+- **Edit ROIs** draws the zones (Platform, Reward, and Port, as rectangles, ovals, or point by point). They carry over to the next session. Then **Confirm ROIs**, which also takes the empty box photo. The photo follows the Experiment ID until a session uses it.
 - **QuickTrack setup** sets the tracking (threshold, animal filter, size, tracking area, and mask) and calibrates the 7-cm platform edge to pixels per cm.
 - **Launch Experiment** starts it, and **STOP** ends it safely at any time. During the session the tiles under the camera show time and entries per zone, track length, speed, freezing, and shocks avoided.
+- The **Run log** keeps every event since start-up, newest on top, and **Full log** opens all of it.
 
 ### 3 · Video jobs (right column, in the background)
 - **Compress** turns the raw `.avi` into a 640-wide `.mp4` with a timeline bar on top and the live tracking boxes under the picture. The raw `.avi` then moves to `og_large_vids\`.
 - **Upload to Box** copies the session to **Copy to Box**. Jobs wait while a session records, and pause when the camera falls behind.
-- **Re-track** (bottom right) runs the tracker again on finished sessions, one worker per session.
+- **Re-track** (bottom right) runs the tracker again on finished sessions, one worker per session, and plays each one in the Run tab while it works.
 
 ### 4 · Plot tab (FCXD_Plot_SVv1)
 - **Open folder** lists the experiment's days, mice, and groups. Nothing is read or calculated until you click **Calculate**.
@@ -173,7 +174,7 @@ Each session gets its own folder, made by the app from the Experiment ID.
 ## Versions
 | App | Version | Installer SHA256 |
 |---|---|---|
-| FCXD_SVv1 | 1.7.4 (2026-11-26) | `79f6369f…a758e7` |
+| FCXD_SVv1 | 1.7.6 (2026-12-07) | `7799d85f…ad1bf4` |
 | FCXD_Plot_SVv1 | 1.3.2 (2026-12-07) | `ee4ec27d…e9474a` |
 
 What changed in each version is in [docs/RELEASES.md](docs/RELEASES.md). Both apps check each other's version (API 1).

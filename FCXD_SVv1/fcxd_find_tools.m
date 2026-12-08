@@ -6,7 +6,7 @@ function [ffmpeg, ffprobe] = fcxd_find_tools(hintFfmpeg)
 %   PMA_Software\ffmpeg-8.1.1-essentials_build\bin next to PMA_Software\FCXD_SVv1);
 %   the usual places when FCXD_SVv1 runs as an installed app (Apps tab):
 %   Desktop\Claude Projects\MATLAB Software (lab PC), D:/E:/F:\PMA_Software (data
-%   drives), Box\Claude Projects\PMA_Software; anywhere under the folder that holds
+%   drives), Box\Claude Projects\Materials & Methods\PMA Software; anywhere under the folder that holds
 %   FCXD_SVv1 (not inside Box, where a deep search would make Box Drive list and
 %   fetch whole folders); the system PATH.
 if nargin < 1, hintFfmpeg = ''; end
@@ -26,10 +26,18 @@ if isfile(fullfile(bundled, 'ffmpeg.exe')) && isfile(fullfile(bundled, 'ffprobe.
 end
 root = fileparts(here);                                         % folder that holds FCXD_SVv1
 up = getenv('USERPROFILE');
+% SV, November 29, 2026: I changed
+% places = {root, fileparts(root), ...
+%     fullfile(up, 'Desktop', 'Claude Projects', 'MATLAB Software'), ...
+%     'D:\PMA_Software', 'E:\PMA_Software', 'F:\PMA_Software', ...
+%     fullfile(up, 'Box', 'Claude Projects', 'PMA_Software')};
+% to this (PMA_Software moved to Materials & Methods\PMA Software (Sam, 2026-11-29); the installed app uses its own
+% third_party\ffmpeg first, so this is only a last fallback):
 places = {root, fileparts(root), ...
     fullfile(up, 'Desktop', 'Claude Projects', 'MATLAB Software'), ...
     'D:\PMA_Software', 'E:\PMA_Software', 'F:\PMA_Software', ...
-    fullfile(up, 'Box', 'Claude Projects', 'PMA_Software')};
+    fullfile(up, 'Box', 'Claude Projects', 'Materials & Methods', 'PMA Software')};
+%
 for r = places
     if pick([dir(fullfile(r{1}, 'ffmpeg*', 'bin', 'ffmpeg.exe')); ...
              dir(fullfile(r{1}, 'ffmpeg*', 'ffmpeg.exe'))])

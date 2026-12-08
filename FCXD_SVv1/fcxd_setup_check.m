@@ -33,13 +33,19 @@ delete(fig.Children);
 % to this:
 % (+ the Arduino IDE row: optional, for uploading the reward sketch. One more row still
 % fits the 690-px window: about 657 px of rows.)
-secs = {'Needed for everything',          {'matlab', 'signal', 'images'}; ...
-        'Needed to record (the rig)',     {'imaq', 'pointgrey', 'arduino', 'arduinoide'}; ...
-        'Needed to analyze (Analyze tab)', {'stats', 'parallel'}; ...
-        'Included in this app folder (nothing to install)', {'psychtoolbox', 'ffmpeg', 'tdt'}};
-%
-ids = {R.id};
-nRows = 1 + size(secs, 1) + numel(R) + 1;
+% SV, December 2, 2026: I changed
+% secs = {'Needed for everything',          {'matlab', 'signal', 'images'}; ...
+%         'Needed to record (the rig)',     {'imaq', 'pointgrey', 'arduino', 'arduinoide'}; ...
+%         'Needed to analyze (Analyze tab)', {'stats', 'parallel'}; ...
+%         'Included in this app folder (nothing to install)', {'psychtoolbox', 'ffmpeg', 'tdt'}};
+% %
+% ids = {R.id};
+% nRows = 1 + size(secs, 1) + numel(R) + 1;
+% to this:
+% One list in the order fcxd_requirements returns (MATLAB, then the add-ons A-Z, then the rest), with no
+% section headers, so it reads the same way as MATLAB's own installer list. What the headers used to say is
+% now a short note after each name, from rowNote() below (Sam, 2026-12-02).
+nRows = 1 + numel(R) + 1;
 g = uigridlayout(fig, [nRows 3]);
 g.ColumnWidth = {26, '1x', 120};
 rh = repmat({34}, 1, nRows);           % item rows (two lines of text)
@@ -53,15 +59,9 @@ try g.Scrollable = 'on'; catch, end    % small screens: scroll instead of cuttin
 s = uilabel(g, 'Text', txt, 'FontSize', 14, 'FontWeight', 'bold', 'FontColor', col, 'WordWrap', 'on');
 s.Layout.Row = 1; s.Layout.Column = [1 3];
 row = 1;
-for i = 1:size(secs, 1)
-    row = row + 1;
-    rh{row} = 22;                      % section header
-    h = uilabel(g, 'Text', secs{i, 1}, 'FontWeight', 'bold', 'FontColor', [0.35 0.35 0.35], ...
-        'VerticalAlignment', 'bottom');
-    h.Layout.Row = row; h.Layout.Column = [1 3];
-    for id = secs{i, 2}
-        k = find(strcmp(ids, id{1}), 1);
-        if isempty(k), continue; end
+% SV, December 2, 2026: I changed the two nested loops (a section header, then its rows) to this one loop
+% over R in order. The body of the row is unchanged apart from the note after the name.
+for k = 1:numel(R)
         r = R(k);
         row = row + 1;
         if r.ok
@@ -73,9 +73,14 @@ for i = 1:size(secs, 1)
         end
         m = uilabel(g, 'Text', sym, 'FontSize', 18, 'FontColor', c, 'HorizontalAlignment', 'center');
         m.Layout.Row = row; m.Layout.Column = 1;
-        t = uilabel(g, 'Text', sprintf('%s\n%s  -  %s', r.name, firstUpper(r.usedFor), r.detail), ...
+        % SV, December 2, 2026: I changed
+        % t = uilabel(g, 'Text', sprintf('%s\n%s  -  %s', r.name, firstUpper(r.usedFor), r.detail), ...
+        % to this (what the section header used to say now sits after the name):
+        t = uilabel(g, 'Text', sprintf('%s%s\n%s  -  %s', r.name, rowNote(r), ...
+            firstUpper(r.usedFor), r.detail), ...
             'WordWrap', 'on', 'FontSize', 12);
         t.Layout.Row = row; t.Layout.Column = 2;
+        %
         % SV, November 12, 2026: I added  (long details, e.g. a path, wrap: give them the lines they need)
         line2 = sprintf('%s  -  %s', firstUpper(r.usedFor), r.detail);
         rh{row} = 4 + 17 * (1 + max(1, ceil(numel(line2) / 95)));   % ~95 characters per line at 760 px
@@ -84,7 +89,6 @@ for i = 1:size(secs, 1)
             b = uibutton(g, 'Text', 'How to get it', 'ButtonPushedFcn', @(~, ~) howTo(fig, r));
             b.Layout.Row = row; b.Layout.Column = 3;
         end
-    end
 end
 g.RowHeight = rh;
 bg = uigridlayout(g, [1 3]);
@@ -95,6 +99,15 @@ c1 = uibutton(bg, 'Text', 'Check again', 'ButtonPushedFcn', @(~, ~) recheck(fig,
 c1.Layout.Column = 2;
 c2 = uibutton(bg, 'Text', 'Close', 'ButtonPushedFcn', @(~, ~) delete(fig));
 c2.Layout.Column = 3;
+% SV, December 2, 2026: I added
+% Dropping the four section headers made the list about 90 px shorter, which left a band of empty
+% window under the buttons on a tall screen. Shrink the window to what the rows need. It never grows
+% past the screen-based height set in the caller, and the top edge stays where it was.
+want = sum([rh{:}]) + g.RowSpacing * (nRows - 1) + sum(g.Padding([2 4])) + 8;
+p = fig.Position;
+newH = max(500, min(p(4), want));
+if newH < p(4) - 2, fig.Position = [p(1), p(2) + (p(4) - newH), p(3), newH]; end
+%
 end
 
 function [txt, col] = summary(R)
@@ -139,3 +152,16 @@ end
 function s = firstUpper(s)
 if ~isempty(s), s(1) = upper(s(1)); end
 end
+
+% SV, December 2, 2026: I added
+function s = rowNote(r)
+%ROWNOTE  The short note after a name, carrying what the section headers used to say.
+%   'rig' = only needed to record. 'in the app' = shipped in third_party\, nothing to install.
+%   'optional' = FCXD_SVv1 works without it.
+p = {};
+if strcmp(r.group, 'record'), p{end+1} = 'rig'; end
+if r.included, p{end+1} = 'in the app'; end
+if r.optional, p{end+1} = 'optional'; end
+if isempty(p), s = ''; else, s = ['   (' strjoin(p, ', ') ')']; end
+end
+%

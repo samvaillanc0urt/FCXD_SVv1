@@ -40,6 +40,11 @@ classdef FcxdRetrack < handle
         Ticking = false
         LastTick = 0
         %
+        % SV, December 2, 2026: I added
+        % (v1.7.5) The key of the queue row that Run opened in the Run tab, so watchSaved marks that row and not
+        % another row for the same session. '' = the Run tab is showing a Watch Sam opened himself, or none.
+        WatchKey = ''
+        %
     end
 
     methods
@@ -95,8 +100,18 @@ classdef FcxdRetrack < handle
         % ------------------------------------------------------------------ the panel (pick A)
         function build(obj, p)
             g = uigridlayout(p, [3 1]); g.RowHeight = {22, '1x', 26}; g.RowSpacing = 4; g.Padding = [8 6 8 6];
-            top = uigridlayout(g, [1 2]); top.Padding = [0 0 0 0]; top.ColumnWidth = {'1x', 84}; top.ColumnSpacing = 6;
+            % SV, December 2, 2026: I changed
+            % top = uigridlayout(g, [1 2]); top.Padding = [0 0 0 0]; top.ColumnWidth = {'1x', 84}; top.ColumnSpacing = 6;
+            % obj.U.pc = uilabel(top, 'Text', '', 'FontColor', [0.35 0.35 0.35]);
+            % to this. (v1.7.5) The choice goes in this row, not the button row, which has no space left and would
+            % clip "Clear finished" on a narrow panel.
+            top = uigridlayout(g, [1 3]); top.Padding = [0 0 0 0]; top.ColumnWidth = {'1x', 128, 84}; top.ColumnSpacing = 6;
             obj.U.pc = uilabel(top, 'Text', '', 'FontColor', [0.35 0.35 0.35]);
+            obj.U.inRunTab = uicheckbox(top, 'Text', 'Show in Run tab', 'Value', obj.isWatchMode(), ...
+                'Tooltip', ['Run shows each session being tracked in the Run tab, saves it and goes on to the next, ' ...
+                'so the tracking can be checked as it goes. Off = all of them in the background, with no picture.'], ...
+                'ValueChangedFcn', @(s, ~) obj.setWatchMode(s.Value));
+            %
             obj.U.test = uibutton(top, 'Text', 'Speed test', 'ButtonPushedFcn', @(~, ~) obj.speedTest(), 'Tooltip', ...
                 ['Measures how many videos this PC tracks at once, each at least ' num2str(FcxdRetrack.MinSpeedX) ...
                 'x live: one alone, then several together, on the queued sessions (first 30 s, nothing saved). ~2-3 min.']);
@@ -161,6 +176,26 @@ classdef FcxdRetrack < handle
 
         function [s, c] = stateText(obj, k)
             q = obj.Q(k);
+            % SV, December 2, 2026: I added
+            % (v1.7.5) The session on screen in the Run tab keeps its queue state ('waiting') until it saves, so say
+            % where it is instead of leaving the row reading "waiting" while Sam watches it being tracked.
+            ws = ''; try ws = obj.App.watchingDir(); catch, end
+            if ~isempty(ws) && strcmpi(q.sessDir, ws) && ~ismember(q.state, {'done', 'failed', 'cancelled'})
+                sp = '';
+                try
+                    W = obj.App.Watch;
+                    if isfinite(W.SpeedX) && W.SpeedX > 0
+                        sp = sprintf(' %s %.1fx live', char(183), W.SpeedX);
+                    end
+                    s = sprintf('in the Run tab %s %.0f%%%s', char(183), ...
+                        100 * max(0, W.Next - 1) / max(1, W.nFrames()), sp);
+                catch
+                    s = 'in the Run tab';
+                end
+                c = [0.10 0.35 0.75];
+                return;
+            end
+            %
             switch q.state
                 case 'waiting', s = 'waiting'; c = [0.45 0.45 0.45];
                 case 'starting', s = 'starting MATLAB...'; c = [0.45 0.45 0.45];
@@ -231,6 +266,48 @@ classdef FcxdRetrack < handle
                     % SV, November 21, 2026: I added  (v1.7.3: never the session being watched in the Run tab)
                     ws = obj.App.watchingDir();
                     if ~isempty(ws), w = w(~strcmpi({obj.Q(w).sessDir}, ws)); end
+                    %
+                    % SV, December 2, 2026: I added
+                    % (v1.7.5) Sam, 2026-12-02: "when I am re-tracking videos I don't want to have to hit watch. When
+                    % re-tracking, I want to see the tracking happen in real time which should happen in the run tab."
+                    % So with "Show in Run tab" on, Run opens the first waiting session in the Run tab itself and plays
+                    % it (watchStart ends with play()). watchEnded saves it and closes, which frees this branch to open
+                    % the next one at the following tick, so a whole list runs through without a button being pressed.
+                    % One at a time on purpose: the point is to watch it, and his earlier ask was "an option to track
+                    % just 1 video at a time to accomodate this manual troubleshooting process". No background worker
+                    % starts in this mode, so the picture is never competing with hidden re-tracks for the disk.
+                    if obj.isWatchMode()
+                        % SV, December 2, 2026: I added
+                        % (v1.7.5) Never take the Run tab from a live camera. The queue is saved to disk and Run is
+                        % remembered, so a session left waiting when the app closed is opened again at the next
+                        % start, and watchStart stops the camera's idle preview to borrow its view. On a PC with a
+                        % camera that would kill the preview Sam is setting up with. Background mode never had this,
+                        % because it never touched the Run tab. It waits instead, and opens once the camera is idle.
+                        camBusy = false;
+                        try camBusy = obj.App.H.cam.IdleLive || obj.App.H.cam.Recording; catch, end
+                        if camBusy, ws = 'camera'; end
+                        %
+                        if isempty(ws) && ~isempty(w)
+                            k = w(1);
+                            if strcmp(obj.Q(k).state, 'waiting')
+                                % SV, December 2, 2026: I added
+                                % (v1.7.5) Remember WHICH row this is, by its key, so watchSaved marks this one and
+                                % not another row for the same session. A session can legitimately be in the queue
+                                % twice (enqueue only skips one that is still waiting or running, so a finished one
+                                % can be queued again on purpose). watchSaved searched by sessDir and took the
+                                % first match, which could be the older, already-done row: the row actually being
+                                % watched then stayed 'waiting', and with Run opening sessions by itself the next
+                                % tick started the very same session again, over and over. Seen in
+                                % dev\retrack_qc\test_auto_watch_chain.m on 2026-12-02.
+                                obj.WatchKey = obj.Q(k).key;
+                                %
+                                obj.App.watchStart(obj.Q(k).sessDir, true);
+                            end
+                        end
+                        obj.uploads();
+                        if isvalid(obj.U.tbl), obj.show(); end
+                        return;
+                    end
                     %
                     % SV, November 25, 2026: I changed
                     % for k = w(1:min(end, max(0, free))), obj.launch(k, struct()); end
@@ -388,11 +465,52 @@ classdef FcxdRetrack < handle
 
         function watchSaved(obj, sessDir, msg)
             % v1.7.3: a watched session was saved: its row says so (no background run needed any more)
-            k = find(strcmpi({obj.Q.sessDir}, sessDir) & ~ismember({obj.Q.state}, {'starting', 'tracking', 'held', 'saving'}), 1);
+            % SV, December 2, 2026: I changed
+            % k = find(strcmpi({obj.Q.sessDir}, sessDir) & ~ismember({obj.Q.state}, {'starting', 'tracking', 'held', 'saving'}), 1);
+            % to this. Searching by folder took the FIRST row for that session, which is the wrong one when the
+            % session is in the queue twice (enqueue skips only a row still waiting or running, so a finished one
+            % can be queued again on purpose). The row actually being watched then stayed 'waiting', and because
+            % Run now opens sessions by itself, the next tick started the same session again, and again. The key
+            % names the exact row Run opened. Falls back to the old search for a Watch Sam opened himself, which
+            % has no key.
+            k = [];
+            if ~isempty(obj.WatchKey)
+                k = find(strcmp({obj.Q.key}, obj.WatchKey), 1);
+                obj.WatchKey = '';
+            end
+            if isempty(k)
+                k = find(strcmpi({obj.Q.sessDir}, sessDir) & ~ismember({obj.Q.state}, {'starting', 'tracking', 'held', 'saving', 'done'}), 1);
+            end
+            if isempty(k)
+                k = find(strcmpi({obj.Q.sessDir}, sessDir) & ~ismember({obj.Q.state}, {'starting', 'tracking', 'held', 'saving'}), 1);
+            end
+            %
             if isempty(k), return; end
             obj.Q(k).state = 'done'; obj.Q(k).msg = msg;
             obj.Q(k).upload = 'pending';        % uploads() queues "Upload again" at the next tick, as after a background run
             obj.saveItem(k); obj.show();
+        end
+        %
+
+        % SV, December 2, 2026: I added
+        % (v1.7.5) A Watch that Run opened was closed without saving: Sam stopped it because the tracking looked
+        % wrong. Its row says so and the queue goes on to the next session, instead of opening this one again on
+        % the next tick. Nothing was written, so the session's files are exactly as they were.
+        function watchCancelled(obj, sessDir)
+            k = [];
+            if ~isempty(obj.WatchKey)
+                k = find(strcmp({obj.Q.key}, obj.WatchKey), 1);
+                obj.WatchKey = '';
+            end
+            if isempty(k)
+                k = find(strcmpi({obj.Q.sessDir}, sessDir) & strcmp({obj.Q.state}, 'waiting'), 1);
+            end
+            if isempty(k), return; end
+            obj.Q(k).state = 'cancelled'; obj.Q(k).msg = '';
+            obj.saveItem(k);
+            try obj.show(); catch, end
+            obj.App.logMsg(sprintf('Re-track: %s stopped in the Run tab, nothing written. Pick it again to retry.', ...
+                obj.Q(k).id));
         end
         %
 
@@ -432,6 +550,7 @@ classdef FcxdRetrack < handle
 
             function fill(d)
                 ed.Value = d; note.Text = 'Looking for sessions...'; drawnow;
+                ed.Tooltip = d;   % SV, December 5, 2026: I added (v1.7.6, Sam: "any path name i hover over i want to see the whole path")
                 L = FcxdRetrack.scanExperiment(d);
                 n = numel(L); D = cell(n, 6);
                 for k = 1:n
@@ -568,6 +687,22 @@ classdef FcxdRetrack < handle
         function tf = isRun(obj)
             tf = ~isfield(obj.App.P, 'rtRun') || logical(obj.App.P.rtRun);
         end
+
+        % SV, December 2, 2026: I added
+        % (v1.7.5) Sam, 2026-12-02: "when I am re-tracking videos I don't want to have to hit watch. When re-tracking,
+        % I want to see the tracking happen in real time which should happen in the run tab."
+        function tf = isWatchMode(obj)
+            tf = ~isfield(obj.App.P, 'rtWatch') || logical(obj.App.P.rtWatch);
+        end
+
+        function setWatchMode(obj, tf)
+            obj.App.setP('rtWatch', logical(tf));
+            obj.App.logMsg(sprintf('Re-track: %s.', FCXD_SVv1.ifelse(tf, ...
+                'each session is shown in the Run tab, then saved, then the next one', ...
+                'every session in the background, no picture')));
+            obj.show(); obj.tick();
+        end
+        %
 
         function syncHold(obj)
             % hold.flag = Hold, or a session recording (the workers wait between chunks)

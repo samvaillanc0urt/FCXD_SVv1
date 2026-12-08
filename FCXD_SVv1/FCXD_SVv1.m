@@ -4,6 +4,10 @@ classdef FCXD_SVv1 < handle
     %   FCXD_SVv1               start the app with the real hardware
     %   FCXD_SVv1('simulate')   start it with simulated hardware (no Arduinos,
     %                       camera or speaker needed) to try things out
+    %   SV, December 7, 2026: I added
+    %   FCXD_SVv1.openPlot()    the Plot shortcut: an open FCXD_SVv1 on its Plot tab, else
+    %                       a new one on Plot without starting the rig (Design or Run asks first)
+    %
     %
     %   Same experiments, pins and saved files as FCXD. What changed:
     %     * Video is recorded uncompressed, so frames can't pile up in memory
@@ -176,7 +180,25 @@ classdef FCXD_SVv1 < handle
         % "sure", once QuickTrack had what was learned on Fib.PMA: "yes, as soon as you've gone through and updated the
         % quicktracking to incorperate all the things youve learned"; his picks: auto background, help text, smoothing
         % kept off)
-        VERSION  = '1.7.4 (2026-11-26)'
+        % SV, December 2, 2026: I changed
+        % VERSION  = '1.7.4 (2026-11-26)'
+        % to this. Sam, 2026-12-02: "i need this to be ready for use tomorrow". Re-tracking is watched in the Run
+        % tab by default and Max mode went from 1.23x to 2.20x live at 11 pictures a second, mostly by not
+        % re-reading a frame it already held (104 ms a picture). "Whole track" is ticked by default and its overlay
+        % is cheaper than the 10-s trail now. Design note: design\v175 Watching a re-track in the Run tab
+        % (Sam 2026-12-02).md. Synced straight into Cajal's installed app, NOT released to the rig.
+        % SV, December 3, 2026: I changed
+        % VERSION  = '1.7.5 (2026-12-02)'
+        % to this. Sam, 2026-12-03: "in the next iteration when i hit FCXD from my favorites bar, can it automatically
+        % minimize the matlab window during startup so that the only matlab thing on the screen is my app?"
+        % SV, December 7, 2026: I changed
+        % VERSION  = '1.7.6 (in progress)'
+        % to this:  (the release build. Sam, 2026-12-07 in this thread: "release". Full self-test 652 checks, the 2
+        % failures T36's own timer count picking up earlier groups' timers, fixed, T36 23/23 with leftovers planted)
+        VERSION  = '1.7.6 (2026-12-07)'
+        %
+        %
+        %
         %
         %
         %
@@ -229,6 +251,11 @@ classdef FCXD_SVv1 < handle
         % folder. Sessions made before keep their lowercase quicktrack\: Windows paths ignore case, so both are found
         QtDir     = 'QuickTrack'
         %
+        % SV, December 4, 2026: I added
+        % (v1.7.6) lines the Run box keeps (newest first). Timed in R2020b: one new line costs 13 ms at 201 lines, 80 ms
+        % at 2,000, 0.6 s at 10,000 (the box is rewritten each time), so not every line ever: the rest are in LogFile
+        LOG_KEEP  = 1000
+        %
     end
 
     properties
@@ -249,6 +276,17 @@ classdef FCXD_SVv1 < handle
         % tracker, tone and shock windows, the ROI outlines, the top-left label), given back when Watch closes)
         Watch     = []
         WatchSave = struct()
+        % SV, December 2, 2026: I added
+        % (v1.7.5) true = the Re-track queue opened this one itself (Run with "Watch in the Run tab" on), so it saves
+        % itself at the end and the next session follows. A Watch Sam opened himself never saves on its own.
+        WatchAuto = false
+        %
+        %
+        % SV, December 4, 2026: I added
+        % (v1.7.6, Sam: "i want all the events since the start of the app to populate here in order with time stamps":
+        % every log line since start-up is also written here, %LOCALAPPDATA%\FCXD_SVv1\logs\FCXD_log_<start>.txt;
+        % the Run box keeps the newest LOG_KEEP lines, the "Full log" button opens this file)
+        LogFile   = ''
         %
         Disk      = struct('folder', '', 'ok', false, 'level', '', 'writeMBps', NaN, 'freeGB', NaN, 'message', '')
         Tools     = struct('ffmpeg', '', 'ffprobe', '')
@@ -363,6 +401,20 @@ classdef FCXD_SVv1 < handle
         % dialog on a hidden window, "Figure handle 'Visible' value must be 'on'". showMainWindow shows them, in order.)
         AfterBoot    = {}
         %
+        % SV, December 3, 2026: I added
+        % (v1.7.6: the MATLAB desktop's window state from before the app minimized it, put back on close.
+        % [] = the app did not minimize it)
+        DeskState    = []
+        %
+        % SV, December 7, 2026: I added
+        % (v1.7.6, Sam 2026-12-07: the APPS > FCXD_Plot_SVv1 shortcut opens FCXD on its Plot tab without starting the
+        % rig. PlotOnly = started that way and the rig not started yet. RigAsking / RigAskWant = the "Start the rig?"
+        % question is open, and the tab that was clicked. See openPlot, askStartRig, startRig)
+        PlotOnly     = false
+        RigAsking    = false
+        RigAskWant   = []
+        LogEarly     = {}       % log lines from before the Run tab's log box exists (Plot only), oldest first
+        %
     end
 
     % =====================================================================
@@ -375,6 +427,18 @@ classdef FCXD_SVv1 < handle
             app.Simulate = any(strcmpi(varargin, 'simulate'));
             app.Quiet    = any(strcmpi(varargin, 'quiet'));
             app.NoSave   = app.Quiet;   % SV, November 16, 2026: I added (v1.6.6: a test that turns Quiet off to see the start window must still never save your settings)
+            % SV, December 7, 2026: I added
+            % (v1.7.6, Sam to the FCXD_Plot thread, 2026-12-07: "for this Plot shortcut in apps to lead directly to the
+            % plot tab in the app" ... "avoid having to run the whole initiation sequence for the run tab, like
+            % connecting Arduinos". Mock-up approved, "Yes, go ahead". 'plotonly' is how openPlot starts it)
+            app.PlotOnly = any(strcmpi(varargin, 'plotonly'));
+            %
+            % SV, December 3, 2026: I added
+            % (v1.7.6, Sam: "automatically minimize the matlab window during startup so that the only matlab thing on
+            % the screen is my app". First thing, so only the start-up window and the app show. shutdown puts it back.
+            % Not in tests unless 'hidedesk'.)
+            if ~app.Quiet || any(strcmpi(varargin, 'hidedesk')), app.DeskState = FCXD_SVv1.desktopMinimize(); end
+            %
             app.P = FCXD_SVv1.loadSettings();
             % SV, November 12, 2026: I added
             if app.Quiet
@@ -383,6 +447,14 @@ classdef FCXD_SVv1 < handle
                 app.CtlDir = fullfile(getenv('LOCALAPPDATA'), 'FCXD_SVv1');
             end
             if ~isfolder(app.CtlDir), try mkdir(app.CtlDir); catch, end, end
+            %
+            % SV, December 4, 2026: I added  (v1.7.6: the whole log since start-up, one file per start; see LogFile)
+            try
+                ld = fullfile(app.CtlDir, 'logs'); if ~isfolder(ld), mkdir(ld); end
+                app.LogFile = fullfile(ld, ['FCXD_log_' datestr(now, 'yyyy-mm-dd_HHMMSS') '.txt']);
+            catch
+                app.LogFile = '';
+            end
             %
             % SV, November 16, 2026: I added
             % (v1.6.5) the self-test's apps start with QuickTrack setup confirmed, so their sessions launch; T26 tests
@@ -397,16 +469,22 @@ classdef FCXD_SVv1 < handle
             % a new install must leave no old copy behind (Sam): take leftover pieces of
             % older installs off the path and delete them, before the bundled
             % third_party\ is checked (not in tests)
+            % SV, December 7, 2026: I changed
+            % oldMsgs = {};
+            % oldStuck = struct('folder', {}, 'version', {}, 'why', {});
+            % if ~app.Quiet
+            %     try
+            %         [oldMsgs, oldStuck] = FCXD_SVv1.cleanOldInstalls( ...
+            %             fullfile(getenv('APPDATA'), 'MathWorks', 'MATLAB Add-Ons', 'Apps'), ...
+            %             fileparts(mfilename('fullpath')));
+            %     catch
+            %     end
+            % end
+            % to this:  (v1.7.6: the same, in a method, so startRig can do it for an app that opened in Plot only)
             oldMsgs = {};
             oldStuck = struct('folder', {}, 'version', {}, 'why', {});
-            if ~app.Quiet
-                try
-                    [oldMsgs, oldStuck] = FCXD_SVv1.cleanOldInstalls( ...
-                        fullfile(getenv('APPDATA'), 'MathWorks', 'MATLAB Add-Ons', 'Apps'), ...
-                        fileparts(mfilename('fullpath')));
-                catch
-                end
-            end
+            if ~app.PlotOnly, [oldMsgs, oldStuck] = app.cleanOld(); end
+            %
             %
             app.H = struct('ard', [], 'audio', FcxdAudio(app.Simulate), ...
                 'cam', FcxdCamera(app.Simulate), 'logger', FcxdRewardLogger(app.Simulate));
@@ -419,20 +497,48 @@ classdef FCXD_SVv1 < handle
             for k = 1:numel(oldMsgs), app.logMsg(oldMsgs{k}); end
             if ~isempty(oldStuck), app.warnOldCode(oldStuck); end   % pop-up W1
             %
-            app.bootStep(3);   % SV, November 17, 2026: I added (v1.6.7: Testing the Record-to disk)
-            app.refreshAll();
-            app.bootStep(4);   % SV, November 17, 2026: I added (v1.6.7: Video jobs + the CPU meter)
-            [app.Tools.ffmpeg, app.Tools.ffprobe] = fcxd_find_tools(app.P.ffmpegPath);
-            app.scanOldJobs();
-            app.JobTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 2, ...
-                'BusyMode', 'drop', 'TimerFcn', @(~, ~) app.updateJobs(), 'Name', 'FCXD_SVv1 jobs');
-            start(app.JobTimer);
-            app.bootStep(5);   % SV, November 17, 2026: I added (v1.6.7: Checking this PC)
-            app.Req = fcxd_requirements();   % what this computer has (skips hardware that can't work)
-            app.bootStep(6);   % SV, November 17, 2026: I added (v1.6.7: the speaker; startupConnect goes on to step 7)
-            app.startupConnect();
-            app.bootClose(any(strcmpi(varargin, 'bootkeep')));   % SV, November 17, 2026: I added (v1.6.7, before any setup pop-up)
-            app.applyRequirements(true);     % banner + rig lamps; setup check pops up once per change
+            % SV, December 7, 2026: I changed
+            % app.bootStep(3);   % SV, November 17, 2026: I added (v1.6.7: Testing the Record-to disk)
+            % app.refreshAll();
+            % app.bootStep(4);   % SV, November 17, 2026: I added (v1.6.7: Video jobs + the CPU meter)
+            % [app.Tools.ffmpeg, app.Tools.ffprobe] = fcxd_find_tools(app.P.ffmpegPath);
+            % app.scanOldJobs();
+            % app.JobTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 2, ...
+            %     'BusyMode', 'drop', 'TimerFcn', @(~, ~) app.updateJobs(), 'Name', 'FCXD_SVv1 jobs');
+            % start(app.JobTimer);
+            % app.bootStep(5);   % SV, November 17, 2026: I added (v1.6.7: Checking this PC)
+            % app.Req = fcxd_requirements();   % what this computer has (skips hardware that can't work)
+            % app.bootStep(6);   % SV, November 17, 2026: I added (v1.6.7: the speaker; startupConnect goes on to step 7)
+            % app.startupConnect();
+            % app.bootClose(any(strcmpi(varargin, 'bootkeep')));   % SV, November 17, 2026: I added (v1.6.7, before any setup pop-up)
+            % app.applyRequirements(true);     % banner + rig lamps; setup check pops up once per change
+            % to this:
+            % (v1.7.6, Sam 2026-12-07, on the Plot shortcut's start window: "I guess you need to build the plot
+            % window, but not the run or design window. The point of clicking plot was to skip all of these
+            % unnecessary steps if all I'm doing is plotting data I've already collected". So Plot only builds the
+            % window's frame and the Plot tab and stops there: no Record-to disk test, no video jobs or timers, no
+            % rig. startRig does all of it, once, if Design or Run is asked for. No Plot tab (add-on missing) = a
+            % normal start.)
+            if app.PlotOnly && ~(isfield(app.U, 'plotTab') && isvalid(app.U.plotTab))
+                app.PlotOnly = false;
+                app.buildRest();
+            end
+            if app.PlotOnly
+                app.bootClose(any(strcmpi(varargin, 'bootkeep')));
+                app.showPlotOnly();
+            else
+                app.bootStep(3);   % SV, November 17, 2026: I added (v1.6.7: Testing the Record-to disk)
+                app.refreshAll();
+                app.bootStep(4);   % SV, November 17, 2026: I added (v1.6.7: Video jobs + the CPU meter)
+                app.startJobs();
+                app.bootStep(5);   % SV, November 17, 2026: I added (v1.6.7: Checking this PC)
+                app.Req = fcxd_requirements();   % what this computer has (skips hardware that can't work)
+                app.bootStep(6);   % SV, November 17, 2026: I added (v1.6.7: the speaker; startupConnect goes on to step 7)
+                app.startupConnect();
+                app.bootClose(any(strcmpi(varargin, 'bootkeep')));   % SV, November 17, 2026: I added (v1.6.7, before any setup pop-up)
+                app.applyRequirements(true);     % banner + rig lamps; setup check pops up once per change
+            end
+            %
             if nargout == 0, clear app; end
         end
 
@@ -529,6 +635,13 @@ classdef FCXD_SVv1 < handle
             % (v1.7.1, the Re-track panel, FcxdRetrack) Run / Hold, and the speed test's result for this PC: how many at
             % once and how fast each (NaN / '' = not tested: a guess from the cores and memory)
             P.rtRun = true;
+            % SV, December 2, 2026: I added
+            % (v1.7.5) Sam, 2026-12-02: "when I am re-tracking videos I don't want to have to hit watch. When
+            % re-tracking, I want to see the tracking happen in real time which should happen in the run tab. I need to
+            % check that the tracking is actually working like I wanted to." So Run shows the session in the Run tab
+            % instead of starting a hidden background worker, saves it at the end and goes on to the next one. Off =
+            % the old behaviour, every session in the background with no picture.
+            P.rtWatch = true;
             P.rtWorkers = NaN;
             P.rtSpeedX = NaN;
             P.rtTested = '';
@@ -791,6 +904,7 @@ classdef FCXD_SVv1 < handle
                 case 'dataDir'
                     app.Disk.folder = '';
                     app.checkDisk(false);
+                    app.showIdParse();   % SV, December 4, 2026: I added (v1.7.6: the folder graphic follows Record to)
                 case 'exp_ID'
                     app.showIdParse(value);
                     app.scheduleForDay(value);   % SV, November 16, 2026: I added (v1.6.5, Sam: the Day sets the reward schedule)
@@ -805,6 +919,7 @@ classdef FCXD_SVv1 < handle
                 % SV, November 12, 2026: I added
                 case {'boxDir', 'copyRaw'}
                     app.showBoxCopy();
+                    app.showIdParse();   % SV, December 4, 2026: I added (v1.7.6: the folder graphic follows Copy to Box)
                 % SV, November 12, 2026: I changed
                 % case 'compressNow'
                 %     if value && app.isPaused()
@@ -944,6 +1059,9 @@ classdef FCXD_SVv1 < handle
                 'Visible', FCXD_SVv1.ifelse(bootOn, 'off', 'on'), ...
                 'CloseRequestFcn', @(~, ~) app.onClose());
             %
+            % SV, December 7, 2026: I added  (v1.7.6: openPlot finds an open FCXD_SVv1 window by this, see findOpen)
+            setappdata(app.Fig, 'FCXD_SVv1', app);
+            %
             % SV, November 12, 2026: I added
             % (v1.5.10, Sam's pick B: Session + Rig share the left column, which needs ~950 px;
             % the rig screen is 1920 x 1080, so open full screen there)
@@ -985,6 +1103,14 @@ classdef FCXD_SVv1 < handle
             g.RowHeight = {'1x'};
             % SV, November 11, 2026: I added
             app.U.mainGrid = g;    % the Plot tab folds the Session + Rig columns away (layout A)
+            %
+            % SV, December 7, 2026: I added
+            % (v1.7.6 Plot only: the tabs, with only Plot to be filled, and nothing else. buildRest builds the Session,
+            % Design, Run and Rig parts when the rig is started)
+            if app.PlotOnly
+                app.buildDesignPanel(g, 'tabs');
+                return;
+            end
             %
 
             % SV, November 12, 2026: I changed
@@ -1069,7 +1195,11 @@ classdef FCXD_SVv1 < handle
             % gl = uigridlayout(p, [23 3]);
             % to this:
             % (v1.6.2: Record to, Experiment ID and Copy to Box are one row each, with their lines inside)
-            gl = uigridlayout(p, [15 3]);
+            % SV, December 4, 2026: I changed
+            % gl = uigridlayout(p, [15 3]);
+            % to this:  (v1.7.6: + the folder graphic, row 5)
+            gl = uigridlayout(p, [16 3]);
+            %
             %
             %
             gl.ColumnWidth = {150, '1x', 70};
@@ -1093,7 +1223,16 @@ classdef FCXD_SVv1 < handle
             % bottom of the panel: the groups' heights (Record to 22+2+20, Experiment ID 22+1+26+1+28,
             % Copy to Box 22+1+28+1+18, +27 with the raw warning), the stimulus tabs as tall as the tab
             % shown needs (fitStimTabs), and the panel as tall as all that (fitSessionPanel))
-            gl.RowHeight = [{24}, {44, 78, 51}, repmat({22}, 1, 10), {56}];
+            % SV, December 4, 2026: I changed
+            % gl.RowHeight = [{24}, {44, 78, 51}, repmat({22}, 1, 10), {56}];
+            % to this:  (v1.7.6, Sam: Experiment ID first (22+1+26, its read-back line gone), Record to, Copy to Box,
+            % then the folder graphic (7 x 15 + 4))
+            % SV, December 5, 2026: I changed
+            % gl.RowHeight = [{24}, {49, 44, 51, 109}, repmat({22}, 1, 10), {56}];
+            % to this:  (Sam 2026-12-05: "D2", "include the ?": the folder graphic back to D2, 4 x 17 + 6)
+            gl.RowHeight = [{24}, {49, 44, 51, 74}, repmat({22}, 1, 10), {56}];
+            %
+            %
             %
             %
             %
@@ -1202,26 +1341,46 @@ classdef FCXD_SVv1 < handle
             % (v1.6.2, Sam: "related things should have less space between them (like the record to line and
             % the disk line. or the copy to box and empty=no copy and checkbox include raw avi lines.)". Each
             % group is its own small grid with 1-2 px between its lines; the groups keep the panel's spacing)
-            % group 1: Record to + its disk line
+            % SV, December 4, 2026: I changed
+            % % group 1: Record to + its disk line
+            % r = r + 1;
+            % ga = uigridlayout(gl, [2 3]); ga.Padding = [0 0 0 0]; ga.ColumnWidth = gl.ColumnWidth;
+            % ga.ColumnSpacing = gl.ColumnSpacing; ga.RowSpacing = 2; ga.RowHeight = {22, 20};
+            % place(ga, r, [1 3]);
+            % lab(ga, 1, 'Record to');
+            % app.U.dataDir = uieditfield(ga, 'text', 'Value', app.P.dataDir, ...
+            %     'Tooltip', 'Experiment folder, e.g. D:\FCXD_data\2026-11-10_Fiber.PMA. Sessions go in <group>_<Day>\<session>\ inside it.', ...
+            %     'ValueChangedFcn', @(s, ~) app.setP('dataDir', strtrim(s.Value)));
+            % place(app.U.dataDir, 1, 2);
+            % app.U.dataBrowse = uibutton(ga, 'Text', 'Browse', 'ButtonPushedFcn', @(~, ~) app.browse('dataDir'));
+            % place(app.U.dataBrowse, 1, 3);
+            % app.U.diskLabel = uilabel(ga, 'Text', 'Disk: not checked yet', 'WordWrap', 'on', 'FontSize', 11);
+            % place(app.U.diskLabel, 2, [1 2]);
+            % app.U.diskTest = uibutton(ga, 'Text', 'Test', 'ButtonPushedFcn', @(~, ~) app.checkDisk(true));
+            % place(app.U.diskTest, 2, 3);
+            % % group 2: Experiment ID + its two hint lines
+            % r = r + 1;
+            % gb = uigridlayout(gl, [3 3]); gb.Padding = [0 0 0 0]; gb.ColumnWidth = gl.ColumnWidth;
+            % gb.ColumnSpacing = gl.ColumnSpacing; gb.RowSpacing = 1; gb.RowHeight = {22, 26, 28};
+            % place(gb, r, [1 3]);
+            % lab(gb, 1, 'Experiment ID');
+            % app.U.expID = uieditfield(gb, 'text', 'Value', app.P.exp_ID, ...
+            %     'ValueChangingFcn', @(~, e) app.showIdParse(e.Value), ...
+            %     'ValueChangedFcn', @(s, ~) app.setP('exp_ID', strtrim(s.Value)));
+            % place(app.U.expID, 1, [2 3]);
+            % app.U.idHint = uilabel(gb, 'FontSize', 10, 'FontColor', [0.45 0.45 0.45], 'WordWrap', 'on', ...
+            %     'Text', ['experiment_subject_condition_day_initials_MonDD' newline ...
+            %              '(e.g. PVFP_01_tms_TrainD1_SV_Nov12)']);
+            % place(app.U.idHint, 2, [1 3]);
+            % app.U.idParse = uilabel(gb, 'Text', '', 'FontSize', 10, 'WordWrap', 'on');
+            % place(app.U.idParse, 3, [1 3]);
+            % to this:  (v1.7.6, Sam: "i think experiment ID should go on top, and record to should go under it. that
+            % way the paths will be next to each other, and the path graphic will be relevant to both". The green
+            % read-back line is replaced by the folder graphic under Copy to Box (group 4, Sam's pick D2))
+            % group 1: Experiment ID + its hint lines
             r = r + 1;
-            ga = uigridlayout(gl, [2 3]); ga.Padding = [0 0 0 0]; ga.ColumnWidth = gl.ColumnWidth;
-            ga.ColumnSpacing = gl.ColumnSpacing; ga.RowSpacing = 2; ga.RowHeight = {22, 20};
-            place(ga, r, [1 3]);
-            lab(ga, 1, 'Record to');
-            app.U.dataDir = uieditfield(ga, 'text', 'Value', app.P.dataDir, ...
-                'Tooltip', 'Experiment folder, e.g. D:\FCXD_data\2026-11-10_Fiber.PMA. Sessions go in <group>_<Day>\<session>\ inside it.', ...
-                'ValueChangedFcn', @(s, ~) app.setP('dataDir', strtrim(s.Value)));
-            place(app.U.dataDir, 1, 2);
-            app.U.dataBrowse = uibutton(ga, 'Text', 'Browse', 'ButtonPushedFcn', @(~, ~) app.browse('dataDir'));
-            place(app.U.dataBrowse, 1, 3);
-            app.U.diskLabel = uilabel(ga, 'Text', 'Disk: not checked yet', 'WordWrap', 'on', 'FontSize', 11);
-            place(app.U.diskLabel, 2, [1 2]);
-            app.U.diskTest = uibutton(ga, 'Text', 'Test', 'ButtonPushedFcn', @(~, ~) app.checkDisk(true));
-            place(app.U.diskTest, 2, 3);
-            % group 2: Experiment ID + its two hint lines
-            r = r + 1;
-            gb = uigridlayout(gl, [3 3]); gb.Padding = [0 0 0 0]; gb.ColumnWidth = gl.ColumnWidth;
-            gb.ColumnSpacing = gl.ColumnSpacing; gb.RowSpacing = 1; gb.RowHeight = {22, 26, 28};
+            gb = uigridlayout(gl, [2 3]); gb.Padding = [0 0 0 0]; gb.ColumnWidth = gl.ColumnWidth;
+            gb.ColumnSpacing = gl.ColumnSpacing; gb.RowSpacing = 1; gb.RowHeight = {22, 26};
             place(gb, r, [1 3]);
             lab(gb, 1, 'Experiment ID');
             app.U.expID = uieditfield(gb, 'text', 'Value', app.P.exp_ID, ...
@@ -1232,15 +1391,42 @@ classdef FCXD_SVv1 < handle
                 'Text', ['experiment_subject_condition_day_initials_MonDD' newline ...
                          '(e.g. PVFP_01_tms_TrainD1_SV_Nov12)']);
             place(app.U.idHint, 2, [1 3]);
-            app.U.idParse = uilabel(gb, 'Text', '', 'FontSize', 10, 'WordWrap', 'on');
-            place(app.U.idParse, 3, [1 3]);
+            % group 2: Record to + its disk line
+            r = r + 1;
+            ga = uigridlayout(gl, [2 3]); ga.Padding = [0 0 0 0]; ga.ColumnWidth = gl.ColumnWidth;
+            ga.ColumnSpacing = gl.ColumnSpacing; ga.RowSpacing = 2; ga.RowHeight = {22, 20};
+            place(ga, r, [1 3]);
+            lab(ga, 1, 'Record to');
+            app.U.dataDir = uieditfield(ga, 'text', 'Value', app.P.dataDir, ...
+                'Tooltip', ['The experiment folder, named YYYY-MM-DD_experiment (e.g. D:\2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS). ' ...
+                            'FCXD makes <condition_day>\<Experiment ID>\ inside it for each session.'], ...
+                'ValueChangedFcn', @(s, ~) app.setP('dataDir', strtrim(s.Value)));
+            place(app.U.dataDir, 1, 2);
+            app.U.dataBrowse = uibutton(ga, 'Text', 'Browse', 'ButtonPushedFcn', @(~, ~) app.browse('dataDir'));
+            place(app.U.dataBrowse, 1, 3);
+            app.U.diskLabel = uilabel(ga, 'Text', 'Disk: not checked yet', 'WordWrap', 'on', 'FontSize', 11);
+            place(app.U.diskLabel, 2, [1 2]);
+            app.U.diskTest = uibutton(ga, 'Text', 'Test', 'ButtonPushedFcn', @(~, ~) app.checkDisk(true));
+            place(app.U.diskTest, 2, 3);
+            %
             % group 3: Copy to Box + its hint (Sam: the raw .avi checkbox "is more related to video jobs
             % background": it and its warning moved there, see buildVideoJobsPanel)
             r = r + 1;
             gc = uigridlayout(gl, [2 3]); gc.Padding = [0 0 0 0]; gc.ColumnWidth = gl.ColumnWidth;
             gc.ColumnSpacing = gl.ColumnSpacing; gc.RowSpacing = 1; gc.RowHeight = {22, 28};
             place(gc, r, [1 3]);
-            lab(gc, 1, 'Copy to Box');
+            % SV, December 4, 2026: I changed
+            % lab(gc, 1, 'Copy to Box');
+            % to this:  (v1.7.6, Sam: "the description under box can go into a ? icon popup next to Copy to Box" and
+            % "since the description will have its own space, you can fill in more useful info": a "?" button beside
+            % the label, its text on hover and in a message box on click; the grey line under it is hidden, below)
+            gq = uigridlayout(gc, [1 3]); gq.Padding = [0 0 0 0]; gq.ColumnSpacing = 4;
+            gq.ColumnWidth = {'fit', 20, '1x'};
+            place(gq, 1, 1);
+            uilabel(gq, 'Text', 'Copy to Box');
+            app.U.boxHelp = uibutton(gq, 'Text', '?', 'FontSize', 11, 'FontWeight', 'bold', ...
+                'Tooltip', FCXD_SVv1.boxHelpText(), 'ButtonPushedFcn', @(~, ~) app.showBoxHelp());
+            %
             app.U.boxDir = uieditfield(gc, 'text', 'Value', app.P.boxDir, ...
                 'ValueChangedFcn', @(s, ~) app.setP('boxDir', strtrim(s.Value)));
             place(app.U.boxDir, 1, 2);
@@ -1250,7 +1436,79 @@ classdef FCXD_SVv1 < handle
                 'Text', ['Empty = no copy. After each session the video is compressed in the background; ' ...
                          'then _preprocessed.mp4 .mat .txt .csv .wav are copied here.']);
             place(app.U.boxHint, 2, [1 3]);
+            app.U.boxHint.Visible = 'off';   % SV, December 4, 2026: I added (v1.7.6: its text is in the "?" now; row 2 is 0 high)
             app.U.sessionOuter = struct('grid', gl, 'boxRow', r);
+            % SV, December 4, 2026: I added
+            % group 4: the folder graphic (v1.7.6, Sam's pick D2 + the template rules: "its also to show the template
+            % for how the folder stucture should look like it so people unfamiliar with it can understand and quickly
+            % create it"). Left: this session's folders, filled in as the ID and the paths are typed (showIdParse);
+            % (Sam then picked E1, "E1 maybe?", with "instead of this video, .mat, logs say .mp4, .mat, .txt, [anything
+            % else]"): left the template, the same for everyone; right this session, filled in as the ID and the paths
+            % are typed (showIdParse). Grey = already there, green = FCXD will make it, amber = look, red = problem.
+            % SV, December 5, 2026: I changed
+            % r = r + 1;
+            % gd = uigridlayout(gl, [7 2]); gd.Padding = [6 2 6 2]; gd.RowSpacing = 0; gd.ColumnSpacing = 8;
+            % gd.RowHeight = {15, 15, 15, 15, 15, 15, 15}; gd.ColumnWidth = {'1x', '1x'};
+            % gd.BackgroundColor = [0.965 0.965 0.965];
+            % place(gd, r, [1 3]);
+            % hd = {'Folder template', 'This session'};
+            % for k = 1:2
+            %     h = uilabel(gd, 'Text', hd{k}, 'FontSize', 10, 'FontWeight', 'bold', 'FontColor', [0.45 0.45 0.45]);
+            %     place(h, 1, k);
+            % end
+            % tmpl = {'YYYY-MM-DD_experiment', [char(9492) ' condition_day'], [' ' char(9492) ' Experiment ID'], ...
+            %         ['  ' char(9492) ' .mp4, .mat, .txt, .csv,'], ['  ' char(9492) ' .wav, QuickTrack\']};   % (one line was cut off at 390 px)
+            % % (Sam: "when i hover over the file names, can it show me the full?": every name has its full text on hover;
+            % % this session's rows get their full paths in showIdParse)
+            % tips = {'The experiment folder: its date, then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+            %         'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+            %         'One folder per session, named with the whole Experiment ID', ...
+            %         ['Each session folder holds _preprocessed.mp4 (the compressed video), the .mat (events and ' ...
+            %          'settings), _reward_data .txt, _cue_frames .csv, and csp.wav (the tone). The raw .avi goes to ' ...
+            %          'og_large_vids, next to the experiment folder.'], ...
+            %         ['csp.wav (the tone), and QuickTrack\, which holds the live track (.csv, .mat), the track map ' ...
+            %          '.png, and the empty box photo']};
+            % app.U.fold = gobjects(1, 5);
+            % for k = 1:5
+            %     h = uilabel(gd, 'Text', tmpl{k}, 'FontName', 'Consolas', 'FontSize', 10, 'FontColor', [0.2 0.2 0.2], ...
+            %         'Tooltip', tips{k});
+            %     place(h, k + 1, 1);
+            %     app.U.fold(k) = uilabel(gd, 'Text', '', 'FontName', 'Consolas', 'FontSize', 10);
+            %     place(app.U.fold(k), k + 1, 2);
+            % end
+            % h = uilabel(gd, 'Text', 'You name the top folder. FCXD makes the rest from the ID.', 'FontSize', 10, ...
+            %     'FontColor', [0.45 0.45 0.45]);
+            % place(h, 7, [1 2]);
+            % app.U.foldGrid = gd;
+            % to this:  (Sam 2026-12-05: "D2", "include the ?", "any path name i hover over i want to see the whole path".
+            % D2 as built on 12-04: left, this session's folders on this PC and on Box (showIdParse), each with its whole
+            % path on hover; right, the naming rule of each level and who makes it, its meaning on hover. The "?"
+            % beside Copy to Box stays.)
+            r = r + 1;
+            gd = uigridlayout(gl, [4 3]); gd.Padding = [6 3 6 3]; gd.RowSpacing = 0; gd.ColumnSpacing = 6;
+            gd.RowHeight = {17, 17, 17, 17}; gd.ColumnWidth = {'1x', 'fit', 'fit'};
+            gd.BackgroundColor = [0.965 0.965 0.965];
+            place(gd, r, [1 3]);
+            rules = {'YYYY-MM-DD_experiment', 'same name on Box', 'condition_day', 'Experiment ID'};
+            ruleTips = {'The experiment folder: its date, then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+                        'Copy to Box: the experiment folder on Box, with the same name as on this PC', ...
+                        'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+                        ['One folder per session, named with the whole Experiment ID. It holds _preprocessed.mp4, the ' ...
+                         '.mat, the _reward_data .txt, the _cue_frames .csv, csp.wav, and QuickTrack\']};
+            whoMakes = {'you name it', '', 'FCXD makes', 'FCXD makes'};
+            app.U.fold = gobjects(1, 4); app.U.foldRule = gobjects(1, 4); app.U.foldWho = gobjects(1, 4);
+            for k = 1:4
+                app.U.fold(k) = uilabel(gd, 'Text', '', 'FontName', 'Consolas', 'FontSize', 11);
+                place(app.U.fold(k), k, 1);
+                app.U.foldRule(k) = uilabel(gd, 'Text', rules{k}, 'FontSize', 10, 'FontColor', [0.45 0.45 0.45], ...
+                    'HorizontalAlignment', 'right', 'Tooltip', ruleTips{k});
+                place(app.U.foldRule(k), k, 2);
+                app.U.foldWho(k) = uilabel(gd, 'Text', '', 'FontSize', 10, 'HorizontalAlignment', 'center');
+                place(app.U.foldWho(k), k, 3);
+                FCXD_SVv1.foldBadge(app.U.foldWho(k), whoMakes{k});
+            end
+            app.U.foldGrid = gd;
+            %
             %
 
             r = r + 1; lab(gl, r, 'CS +');
@@ -1553,6 +1811,13 @@ classdef FCXD_SVv1 < handle
                 app.P.layout.retrackV173 = true;
             end
             %
+            % SV, December 4, 2026: I added  (v1.7.6, Sam: "make the retrack window half the size": the new 200-px
+            % default replaces a height saved before v1.7.6, once; a drag after that is kept)
+            if ~isfield(app.P.layout, 'retrackV176')
+                app.P.layout.retrack = FCXD_SVv1.layoutDefaults().retrack;
+                app.P.layout.retrackV176 = true;
+            end
+            %
             if numel(rr) >= 5, rr{5} = app.P.layout.retrack; end
             app.U.rightCol.RowHeight = rr;
             %
@@ -1595,7 +1860,14 @@ classdef FCXD_SVv1 < handle
         end
 
         % --------------------------------------------------- middle column
-        function buildDesignPanel(app, g)
+        % SV, December 7, 2026: I changed
+        % function buildDesignPanel(app, g)
+        % to this:
+        % (v1.7.6 Plot only: part 'tabs' = the tab group and its tabs, Design and Run left empty; anything else = all,
+        % as before)
+        function buildDesignPanel(app, g, part)
+            if nargin < 3, part = 'all'; end
+        %
             tg = uitabgroup(g);
             % SV, November 13, 2026: I changed
             % tg.Layout.Row = 1; tg.Layout.Column = 2;
@@ -1609,7 +1881,11 @@ classdef FCXD_SVv1 < handle
             % to this:
             app.U.liveTab = uitab(tg, 'Title', 'Run');     % renamed from "Live" (Sam, 2026-11-11)
             %
-            app.buildLiveTab(app.U.liveTab);
+            % SV, December 7, 2026: I changed
+            % app.buildLiveTab(app.U.liveTab);
+            % to this:  (v1.7.6 Plot only: the Run tab stays empty)
+            if ~strcmp(part, 'tabs'), app.buildLiveTab(app.U.liveTab); end
+            %
             % SV, November 20, 2026: I changed
             % app.U.anTab = uitab(tg, 'Title', 'Analyze');
             % app.buildAnalyzeTab(app.U.anTab);
@@ -1626,6 +1902,9 @@ classdef FCXD_SVv1 < handle
                 app.U.plotTab = uitab(tg, 'Title', 'Plot');    % filled the first time it is opened (showPlot)
             end
             tg.SelectionChangedFcn = @(~, ~) app.onMidTab();
+            %
+            % SV, December 7, 2026: I added  (v1.7.6 Plot only: the Design tab stays empty)
+            if strcmp(part, 'tabs'), return; end
             %
             % SV, November 11, 2026: I changed
             % gl = uigridlayout(p, [7 1]);
@@ -1914,7 +2193,11 @@ classdef FCXD_SVv1 < handle
             app.U.trkSetupBtn.Enable = FCXD_SVv1.ifelse(trkOn, 'on', 'off');
             %
             %
-            app.U.wholeTrack = uicheckbox(rb, 'Text', 'Whole track', 'Value', false, 'FontColor', C.text / 255, ...
+            % SV, December 2, 2026: I changed
+            % app.U.wholeTrack = uicheckbox(rb, 'Text', 'Whole track', 'Value', false, 'FontColor', C.text / 255, ...
+            % to this. Sam, 2026-12-02: "for Quicktrack i want the show whole track box default checked".
+            % Nothing saves this choice, so the value here is the default on every start.
+            app.U.wholeTrack = uicheckbox(rb, 'Text', 'Whole track', 'Value', true, 'FontColor', C.text / 255, ...
                 'Tooltip', 'The whole session''s track so far, like the freezing maps (blue = start, red = end, squares = freezing)', ...
                 'ValueChangedFcn', @(s, ~) app.setWholeTrack(s.Value));
             %
@@ -1934,9 +2217,9 @@ classdef FCXD_SVv1 < handle
         % start working fresh on the plot tab"): buildAnalyzeTab, anBrowse, anSetTracker, anScan, anShowMulti,
         % anSortFolders, anOrganizeHelp, anDrawRois, anCheckRois, anRefreshRois, anRun (442 lines).
         % The removed lines, unchanged, are lines 1775-2216 of the v1.6.9 file, kept in
-        %   My Projects\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
+        %   Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
         % and in the released installer PMA_Software\FCXD_SVv1 releases\v1.6.9\FCXD_SVv1.mlappinstall.
-        % (Archive of the v1.6.8 tabs with a README: My Projects\FCXD Pipeline\FCXD_SVv1\archive\.)
+        % (Archive of the v1.6.8 tabs with a README: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\archive\.)
         %
 
         % --------------------------------------------------------------- ROIs
@@ -2337,7 +2620,13 @@ classdef FCXD_SVv1 < handle
             % single empty box photo is fine. on TrainD2 i should take a new one that all the sessions that day
             % will reference". The photo knows its Day (from the ID) and date, and is saved with its burst so a
             % restarted app still has it: %LOCALAPPDATA%\FCXD_SVv1\empty_box\<Day>_<yyyymmdd>.mat)
-            app.EmptyBox = struct('img', img, 'time', t, 'day', app.dayKey());
+            % SV, December 4, 2026: I changed
+            % app.EmptyBox = struct('img', img, 'time', t, 'day', app.dayKey());
+            % to this:  (v1.7.6, Sam: "right after i go to quicktrack setup and take an empty pic of the box, and hit start
+            % experiment, the prompt says i dont have an empty box photo. but i just took it". used = a session was
+            % recorded with it; until then the photo follows the Experiment ID's Day, see dayPhoto)
+            app.EmptyBox = struct('img', img, 'time', t, 'day', app.dayKey(), 'used', false);
+            %
             app.saveDayPhoto(B, img, t);
             %
             % SV, November 13, 2026: I added  (v1.6.1: the mask is painted on this photo)
@@ -3610,7 +3899,12 @@ classdef FCXD_SVv1 < handle
                 g = uigridlayout(f, [3 1]); g.BackgroundColor = pn; g.Padding = [22 16 22 16]; g.RowSpacing = 10;
                 g.RowHeight = {26, '1x', 6};
                 B = struct('fig', f);
-                uilabel(g, 'Text', 'Starting FCXD_SVv1. Don''t close MATLAB.', 'FontColor', tx, 'FontWeight', 'bold', 'FontSize', 16);
+                % SV, December 7, 2026: I changed
+                % uilabel(g, 'Text', 'Starting FCXD_SVv1. Don''t close MATLAB.', 'FontColor', tx, 'FontWeight', 'bold', 'FontSize', 16);
+                % to this:  (v1.7.6 Plot only)
+                uilabel(g, 'Text', FCXD_SVv1.ifelse(app.PlotOnly, 'Opening FCXD_SVv1 on Plot. Don''t close MATLAB.', ...
+                    'Starting FCXD_SVv1. Don''t close MATLAB.'), 'FontColor', tx, 'FontWeight', 'bold', 'FontSize', 16);
+                %
                 body = uigridlayout(g, [1 3]); body.Padding = [0 0 0 0]; body.ColumnSpacing = 20; body.BackgroundColor = pn;
                 body.ColumnWidth = {250, 1, '1x'};
                 L = uigridlayout(body, [5 1]); L.Padding = [0 0 0 0]; L.RowSpacing = 4; L.BackgroundColor = pn;
@@ -3626,8 +3920,17 @@ classdef FCXD_SVv1 < handle
                 B.sum1 = uilabel(L, 'Text', '', 'FontColor', tx, 'FontSize', 13);
                 B.sum2 = uilabel(L, 'Text', '', 'FontColor', mu, 'FontSize', 12, 'WordWrap', 'on', 'VerticalAlignment', 'top');
                 uilabel(body, 'Text', '', 'BackgroundColor', C.border / 255);
-                B.names = {'Settings', 'Building the window', 'Testing the Record-to disk', 'Video jobs and the CPU meter', ...
-                    'Checking this PC', 'Connecting the speaker', 'Connecting the control Arduino'};
+                % SV, December 7, 2026: I changed
+                % B.names = {'Settings', 'Building the window', 'Testing the Record-to disk', 'Video jobs and the CPU meter', ...
+                %     'Checking this PC', 'Connecting the speaker', 'Connecting the control Arduino'};
+                % to this:  (v1.7.6 Plot only: just the Plot window, none of the rig's steps)
+                if app.PlotOnly
+                    B.names = {'Settings', 'Building the Plot window'};
+                else
+                    B.names = {'Settings', 'Building the window', 'Testing the Record-to disk', 'Video jobs and the CPU meter', ...
+                        'Checking this PC', 'Connecting the speaker', 'Connecting the control Arduino'};
+                end
+                %
                 n = numel(B.names);
                 R = uigridlayout(body, [n 3]); R.Padding = [0 0 0 0]; R.RowSpacing = 6; R.ColumnSpacing = 8; R.BackgroundColor = pn;
                 R.ColumnWidth = {20, 'fit', '1x'}; R.RowHeight = repmat({20}, 1, n);
@@ -3647,7 +3950,11 @@ classdef FCXD_SVv1 < handle
                 % the last start, if this PC has one
                 B.sum2.Text = 'First start of this version here';
                 try
-                    S = jsondecode(FCXD_SVv1.readJson(fullfile(app.CtlDir, 'startup_times.json')));
+                    % SV, December 7, 2026: I changed
+                    % S = jsondecode(FCXD_SVv1.readJson(fullfile(app.CtlDir, 'startup_times.json')));
+                    % to this:  (v1.7.6: a Plot-only start keeps its own times)
+                    S = jsondecode(FCXD_SVv1.readJson(app.bootTimesFile()));
+                    %
                     [~, i] = max(S.sec);
                     B.sum2.Text = sprintf('Last start: %.0f s (%s took longest)', S.total, lower(S.names{i}));
                 catch
@@ -3661,6 +3968,13 @@ classdef FCXD_SVv1 < handle
                 fprintf('[FCXD_SVv1] start-up window: %s\n', e.message);
             end
         end
+
+        % SV, December 7, 2026: I added
+        function f = bootTimesFile(app)
+            % (v1.7.6) where the start-up times are kept for "Last start": a Plot-only start has its own file
+            f = fullfile(app.CtlDir, FCXD_SVv1.ifelse(app.PlotOnly, 'startup_times_plot.json', 'startup_times.json'));
+        end
+        %
 
         function bootStep(app, k)
             % step k starts: the one before is done (with its time); k is the one going now
@@ -3729,7 +4043,11 @@ classdef FCXD_SVv1 < handle
             try
                 S = struct('total', total, 'names', {B.names}, 'sec', B.sec, 'version', app.VERSION, ...
                     'date', datestr(now, 'yyyy-mm-dd HH:MM:SS'));
-                fid = fopen(fullfile(app.CtlDir, 'startup_times.json'), 'w');
+                % SV, December 7, 2026: I changed
+                % fid = fopen(fullfile(app.CtlDir, 'startup_times.json'), 'w');
+                % to this:  (v1.7.6: a Plot-only start keeps its own times)
+                fid = fopen(app.bootTimesFile(), 'w');
+                %
                 if fid > 0, fprintf(fid, '%s', jsonencode(S)); fclose(fid); end
             catch
             end
@@ -3850,8 +4168,13 @@ classdef FCXD_SVv1 < handle
             tf = ~isempty(app.Watch) && isvalid(app.Watch);
         end
 
-        function watchStart(app, sessDir)
+        function watchStart(app, sessDir, auto)
             % open Watch on one recorded session (from the Re-track panel)
+            % SV, December 2, 2026: I added
+            % (v1.7.5) auto = the queue opened it, so it saves itself at the end and the next session follows.
+            if nargin < 3, auto = false; end
+            app.WatchAuto = logical(auto);
+            %
             if app.Running, app.say('Not while a session records.', 'Watch'); return; end
             if app.watchOn()
                 if strcmpi(app.Watch.SessDir, sessDir), app.U.midTabs.SelectedTab = app.U.liveTab; return; end
@@ -3981,8 +4304,23 @@ classdef FCXD_SVv1 < handle
         end
 
         function watchEnded(app, W)
-            app.logMsg(sprintf('Watch: %s tracked to the end (mouse tracked %.0f%%). Save track to keep it.', W.C.Rf.id, ...
-                100 * nnz(W.L.OK(1:W.L.N)) / max(1, W.L.N)));
+            % SV, December 2, 2026: I changed
+            % app.logMsg(sprintf('Watch: %s tracked to the end (mouse tracked %.0f%%). Save track to keep it.', W.C.Rf.id, ...
+            %     100 * nnz(W.L.OK(1:W.L.N)) / max(1, W.L.N)));
+            % to this. (v1.7.5) A Watch the queue opened saves itself and closes, so the next session starts and Sam
+            % watches a whole list without pressing anything. The old QuickTrack files move to
+            % QuickTrack\outdated\before re-track <date>\, exactly as a background re-track leaves them, so nothing is
+            % lost if the tracking still looks wrong. A Watch Sam opened himself waits for Save track as before.
+            pct = 100 * nnz(W.L.OK(1:W.L.N)) / max(1, W.L.N);
+            if app.WatchAuto
+                app.logMsg(sprintf('Watch: %s tracked to the end (mouse tracked %.0f%%). Saving.', W.C.Rf.id, pct));
+                app.watchSave();
+                if W.Saved, app.watchClose(false); end
+            else
+                app.logMsg(sprintf('Watch: %s tracked to the end (mouse tracked %.0f%%). Save track to keep it.', ...
+                    W.C.Rf.id, pct));
+            end
+            %
         end
 
         function watchSave(app)
@@ -4018,8 +4356,18 @@ classdef FCXD_SVv1 < handle
             try app.LiveBar.allOff(); app.LiveBar.Lanes = S.lanes; catch, end
             rh = app.U.liveGrid.RowHeight; rh{3} = 0; app.U.liveGrid.RowHeight = rh;
             app.U.watch.grid.Visible = 'off';
+            % SV, December 2, 2026: I added
+            % (v1.7.5) Closing a Watch that Run opened, without saving, means Sam looked at the tracking and stopped
+            % it, which is the whole reason he wanted to see it. Its queue row is still 'waiting', so the next tick
+            % would open the very same session again and he could never get rid of it. Mark the row stopped instead,
+            % which is what happened, and the queue moves on to the next session.
+            if app.WatchAuto && ~W.Saved
+                try app.Retrack.watchCancelled(W.SessDir); catch, end
+            end
+            %
             delete(W); app.Watch = [];
             app.WatchSave = struct();
+            app.WatchAuto = false;   % SV, December 2, 2026: I added (v1.7.5: never leaks to a Watch Sam opens himself)
             app.liveFast(isfield(S, 'fast') && S.fast);   % the rig's ROI outlines (or the editing view) again
             try app.updateTiles(true); catch, end
         end
@@ -4258,6 +4606,7 @@ classdef FCXD_SVv1 < handle
             F = app.Fin.ui; S = app.WinSum; C = fcxd_palette();
             g = @(f) FCXD_SVv1.ifelse(isfield(S, f), S.(f), '');
             F.id.Text = g('id'); F.folder.Text = g('folder');
+            F.folder.Tooltip = g('dir');   % SV, December 5, 2026: I added (v1.7.6, Sam: "any path name i hover over i want to see the whole path")
             F.id.FontSize = max(13, min(21, floor(320 / (0.66 * max(1, numel(F.id.Text))))));   % a long ID fits its column
             F.sum1.Text = g('sum1'); F.sum2.Text = g('sum2'); F.sum3.Text = g('sum3');
             tg = F.tl;
@@ -4555,6 +4904,25 @@ classdef FCXD_SVv1 < handle
                     app.logMsg(['Empty box photo of today: ' e.message]);
                 end
             end
+            % SV, December 4, 2026: I added
+            % (v1.7.6, Sam 2026-12-04: the photo he had just taken was "not there" at Start experiment. It was stamped
+            % with the Day of the Experiment ID in the box when it was taken (an earlier ID), and the ID changed before
+            % Start. A photo taken today that no session has been recorded with yet now moves to the ID's Day)
+            if ~isempty(app.EmptyBox) && ~app.Running && isfield(app.EmptyBox, 'used') && ~app.EmptyBox.used ...
+                    && floor(app.EmptyBox.time) == floor(now)
+                old = app.EmptyBox.day;
+                d = fullfile(app.CtlDir, 'empty_box');
+                src = fullfile(d, [old '.mat']);
+                if isfile(src)
+                    [okm, mm] = movefile(src, f, 'f');
+                    if ~okm, app.logMsg(['Empty box photo not moved to the new Day: ' mm]); end
+                end
+                app.EmptyBox.day = key;
+                app.logMsg(sprintf(['Empty box photo (%s) now belongs to %s: the Experiment ID changed after the ' ...
+                    'photo and no session was recorded with it yet.'], datestr(app.EmptyBox.time, 'HH:MM'), app.dayName()));
+                ok = true; return;
+            end
+            %
             if ~isempty(app.EmptyBox) && ~app.Running
                 % another Day's photo: not used for this Day (live tracking waits for today's photo). The live
                 % tracker keeps that background only for Confirm ROIs' mouse check (startLiveSession needs today's)
@@ -6376,12 +6744,22 @@ classdef FCXD_SVv1 < handle
             app.U.abort = uibutton(gl, 'Text', 'STOP', 'FontSize', 16, 'FontWeight', 'bold', ...
                 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) app.abort());
             place(app.U.abort, 1, 2);
-            sg = uigridlayout(gl, [1 2]); sg.Padding = [0 0 0 0]; sg.ColumnSpacing = 8;
-            sg.ColumnWidth = {'fit', '1x'};
+            % SV, December 4, 2026: I changed
+            % sg = uigridlayout(gl, [1 2]); sg.Padding = [0 0 0 0]; sg.ColumnSpacing = 8;
+            % sg.ColumnWidth = {'fit', '1x'};
+            % to this:  (v1.7.6: + a "Full log" button at the right end: every line since start-up, LogFile)
+            sg = uigridlayout(gl, [1 3]); sg.Padding = [0 0 0 0]; sg.ColumnSpacing = 8;
+            sg.ColumnWidth = {'fit', '1x', 56};
+            %
             place(sg, 2, [1 2]);
             app.U.stTag = uilabel(sg, 'Text', '  Ready  ', 'FontWeight', 'bold', 'FontColor', [1 1 1], ...
                 'BackgroundColor', FCXD_SVv1.runTagColor('Ready'), 'HorizontalAlignment', 'center');
             app.U.stSummary = uilabel(sg, 'Text', '', 'FontColor', [0.45 0.45 0.45]);
+            % SV, December 4, 2026: I added  (v1.7.6)
+            app.U.fullLog = uibutton(sg, 'Text', 'Full log', 'FontSize', 10, ...
+                'Tooltip', 'Every event since FCXD started, with times (the box shows the newest 1,000)', ...
+                'ButtonPushedFcn', @(~, ~) app.openFullLog());
+            %
             app.U.log = uitextarea(gl, 'Editable', 'off', 'FontSize', 11, 'Value', {''});
             place(app.U.log, 3, [1 2]);
             %
@@ -6734,30 +7112,136 @@ classdef FCXD_SVv1 < handle
             app.showIdParse(app.P.exp_ID);
         end
 
+        % SV, December 4, 2026: I changed
+        % function showIdParse(app, id)
+        %     % live read-back of the experiment ID: subject / group / day -> folder
+        %     if ~isfield(app.U, 'idParse') || ~isvalid(app.U.idParse), return; end
+        %     I = fcxd_parse_id(id);
+        %     if ~I.ok
+        %         app.U.idParse.Text = I.message;
+        %         app.U.idParse.FontColor = [0.8 0 0];
+        %         return;
+        %     end
+        %     % SV, November 12, 2026: I added
+        %     if I.isTest      % test1, test2, ...: grey, no subject/day needed
+        %         app.U.idParse.Text = sprintf('-> %s\\%s   (test run, not copied to Box)', I.condition, I.sessionName);
+        %         app.U.idParse.FontColor = [0.45 0.45 0.45];
+        %         return;
+        %     end
+        %     %
+        %     if isempty(I.group), g = 'no group'; else, g = ['group ' I.group]; end
+        %     app.U.idParse.Text = sprintf('-> %s\\%s   (subject %s, %s)', I.condition, I.sessionName, I.subject, g);
+        %     if isempty(I.message)
+        %         app.U.idParse.FontColor = [0 0.5 0];
+        %     else
+        %         app.U.idParse.FontColor = [0.7 0.45 0];
+        %     end
+        % end
+        % to this:  (v1.7.6, Sam's pick E1: the folder graphic under Copy to Box, its right column = this session's
+        % folders, filled in as the ID and the two paths are typed. Rows: the Record to folder, the day folder, the
+        % session folder, what that means (or why the ID can't be read), and Box. Grey = already there, green = FCXD
+        % will make it, amber = this session folder already exists (Launch asks) or the ID lacks its initials and date,
+        % red = can't be used)
+        % SV, December 5, 2026: I changed
+        % function showIdParse(app, id)
+        %     if ~isfield(app.U, 'fold') || ~all(isvalid(app.U.fold)), return; end
+        %     if nargin < 2, id = app.U.expID.Value; end
+        %     grey = [0.35 0.35 0.35]; green = [0 0.5 0]; amber = [0.75 0.45 0]; red = [0.8 0 0];
+        %     F = app.U.fold; L = char(9492);
+        %     for k = 1:5, F(k).FontName = 'Consolas'; F(k).Tooltip = ''; F(k).Text = ''; F(k).FontColor = grey; end
+        %     % row 1: the Record to folder on this PC
+        %     dd = strtrim(char(app.P.dataDir));
+        %     if isempty(dd)
+        %         F(1).Text = 'Record to is empty'; F(1).FontColor = red;
+        %     else
+        %         F(1).Text = FCXD_SVv1.shortPath(dd, 30); F(1).Tooltip = dd;
+        %         F(1).FontColor = FCXD_SVv1.ifelse(isfolder(dd), grey, green);
+        %     end
+        %     I = fcxd_parse_id(id);
+        %     % row 5: Box (the same folders under Copy to Box)
+        %     bd = strtrim(char(app.P.boxDir));
+        %     if I.ok && I.isTest
+        %         F(5).Text = 'Box: test runs not copied';
+        %     elseif isempty(bd) || ~app.P.autoCopy
+        %         F(5).Text = 'Box: no copy';
+        %     else
+        %         F(5).Text = ['Box ' FCXD_SVv1.shortPath(bd, 26)]; F(5).Tooltip = ['The same folders go in ' bd];
+        %     end
+        %     % rows 2-4: the day folder, the session folder, and what that means
+        %     if ~I.ok
+        %         F(2).Text = [L ' ?']; F(2).FontColor = red;
+        %         w = FCXD_SVv1.wrapWords(I.message, 34);
+        %         F(3).Text = w{1}; F(3).FontName = 'Helvetica'; F(3).FontColor = red; F(3).Tooltip = I.message;
+        %         if numel(w) > 1, F(4).Text = w{2}; F(4).FontName = 'Helvetica'; F(4).FontColor = red; F(4).Tooltip = I.message; end
+        %         return;
+        %     end
+        %     dayDir = fullfile(dd, I.condition); sesDir = fullfile(dayDir, I.sessionName);
+        %     F(2).Text = [L ' ' I.condition]; F(2).Tooltip = dayDir;
+        %     F(2).FontColor = FCXD_SVv1.ifelse(~isempty(dd) && isfolder(dayDir), grey, green);
+        %     F(3).Text = [' ' L ' ' I.sessionName]; F(3).Tooltip = sesDir; F(3).FontColor = green;
+        %     F(4).FontName = 'Helvetica'; F(4).Text = '   new session folder'; F(4).FontColor = green;
+        %     if ~isempty(dd) && isfolder(sesDir)
+        %         F(3).FontColor = amber; F(4).FontColor = amber;
+        %         F(4).Text = '   already there, Launch asks first';
+        %     elseif contains(I.message, 'initials')
+        %         F(3).FontColor = amber; F(4).FontColor = amber; F(4).Tooltip = I.message;
+        %         F(4).Text = ['   add _initials_MonDD (_SV_' datestr(now, 'mmmdd') ')'];
+        %     elseif I.isTest
+        %         F(4).Text = '   test run';
+        %     end
+        % end
+        % to this:  (Sam 2026-12-05: "D2", "include the ?", "any path name i hover over i want to see the whole path".
+        % D2 as built on 12-04: PC = the Record to folder, Box = the Copy to Box folder, then the day folder and the
+        % session folder. Grey = the folder is already there, green = FCXD will make it, amber = this session folder
+        % already exists (Launch asks) or the ID lacks its initials and date, red = can't be used. Every path row, and
+        % the Record to and Copy to Box boxes, show the whole path on hover.)
         function showIdParse(app, id)
-            % live read-back of the experiment ID: subject / group / day -> folder
-            if ~isfield(app.U, 'idParse') || ~isvalid(app.U.idParse), return; end
-            I = fcxd_parse_id(id);
-            if ~I.ok
-                app.U.idParse.Text = I.message;
-                app.U.idParse.FontColor = [0.8 0 0];
-                return;
-            end
-            % SV, November 12, 2026: I added
-            if I.isTest      % test1, test2, ...: grey, no subject/day needed
-                app.U.idParse.Text = sprintf('-> %s\\%s   (test run, not copied to Box)', I.condition, I.sessionName);
-                app.U.idParse.FontColor = [0.45 0.45 0.45];
-                return;
-            end
-            %
-            if isempty(I.group), g = 'no group'; else, g = ['group ' I.group]; end
-            app.U.idParse.Text = sprintf('-> %s\\%s   (subject %s, %s)', I.condition, I.sessionName, I.subject, g);
-            if isempty(I.message)
-                app.U.idParse.FontColor = [0 0.5 0];
+            if ~isfield(app.U, 'fold') || ~all(isvalid(app.U.fold)), return; end
+            if nargin < 2, id = app.U.expID.Value; end
+            grey = [0.35 0.35 0.35]; green = [0 0.5 0]; amber = [0.75 0.45 0]; red = [0.8 0 0];
+            F = app.U.fold; L = char(9492);
+            for k = 1:4, F(k).FontName = 'Consolas'; F(k).Tooltip = ''; F(k).Text = ''; F(k).FontColor = grey; end
+            % row 1: this PC, the Record to folder (and the Record to box's hover)
+            dd = strtrim(char(app.P.dataDir));
+            if isempty(dd)
+                F(1).Text = 'PC   Record to is empty'; F(1).FontColor = red;
+                app.U.dataDir.Tooltip = ['The experiment folder, named YYYY-MM-DD_experiment (e.g. ' ...
+                    'D:\2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS). FCXD makes <condition_day>\<Experiment ID>\ inside it ' ...
+                    'for each session.'];
             else
-                app.U.idParse.FontColor = [0.7 0.45 0];
+                F(1).Text = ['PC   ' FCXD_SVv1.shortPath(dd, 26)]; F(1).Tooltip = dd;
+                F(1).FontColor = FCXD_SVv1.ifelse(isfolder(dd), grey, green);
+                app.U.dataDir.Tooltip = dd;
+            end
+            I = fcxd_parse_id(id);
+            % row 2: Box, the Copy to Box folder (and the Copy to Box box's hover)
+            bd = strtrim(char(app.P.boxDir));
+            app.U.boxDir.Tooltip = FCXD_SVv1.ifelse(isempty(bd), 'Empty: nothing is copied to Box', bd);
+            if I.ok && I.isTest
+                F(2).Text = 'Box  test runs are not copied'; F(2).Tooltip = bd;
+            elseif isempty(bd) || ~app.P.autoCopy
+                F(2).Text = 'Box  no copy'; F(2).Tooltip = bd;
+            else
+                F(2).Text = ['Box  ' FCXD_SVv1.shortPath(bd, 26)]; F(2).Tooltip = bd;
+            end
+            % rows 3-4: the day folder and the session folder (the same on Box)
+            if ~I.ok
+                F(3).Text = ['  ' L ' ?']; F(3).FontColor = red;
+                F(4).Text = I.message; F(4).FontName = 'Helvetica'; F(4).FontColor = red; F(4).Tooltip = I.message;
+                return;
+            end
+            dayDir = fullfile(dd, I.condition); sesDir = fullfile(dayDir, I.sessionName);
+            F(3).Text = ['  ' L ' ' I.condition]; F(3).Tooltip = dayDir;
+            F(3).FontColor = FCXD_SVv1.ifelse(~isempty(dd) && isfolder(dayDir), grey, green);
+            F(4).Text = ['    ' L ' ' I.sessionName]; F(4).Tooltip = sesDir; F(4).FontColor = green;
+            if ~isempty(dd) && isfolder(sesDir)
+                F(4).FontColor = amber; F(4).Tooltip = sprintf('%s\nis already there: Launch asks before recording again.', sesDir);
+            elseif contains(I.message, 'initials')
+                F(4).FontColor = amber; F(4).Tooltip = sprintf('%s\n%s', sesDir, I.message);
             end
         end
+        %
+        %
 
         function addEvent(app)
             cs = app.U.evCS.Value;
@@ -7654,6 +8138,7 @@ classdef FCXD_SVv1 < handle
             % to this:  (v1.6.5: only the photo of this session's Day; another Day's photo is never used)
             if P.run_PG && app.dayPhoto()
             %
+                app.EmptyBox.used = true;   % SV, December 4, 2026: I added (v1.7.6: from now on it stays with this Day)
                 ebName = [P.exp_ID '_empty_box.png'];
                 try
                     % SV, November 19, 2026: I changed
@@ -7714,7 +8199,12 @@ classdef FCXD_SVv1 < handle
             app.AbortFlag = app.CancelStart;
             %
             app.setEditing(false);
-            app.U.log.Value = {''};
+            % SV, December 4, 2026: I changed
+            % app.U.log.Value = {''};
+            % to this:  (v1.7.6, Sam: "all the events since the start of the app": the log is no longer cleared; a
+            % divider line marks where each session starts)
+            app.logMsg(repmat(char(9472), 1, 24));
+            %
             % SV, November 12, 2026: I added
             % (v1.5.10, pick C: one status line; the reward schedule goes into the log once)
             app.SchedLogged = false;
@@ -8254,7 +8744,11 @@ classdef FCXD_SVv1 < handle
             end
             % --- Session panel, under Copy to Box: Video [dropdown] [More], the raw .avi box, its warning, the fold-out
             vg = app.U.boxDir.Parent;
-            vg.RowHeight = {22, 28, 22, 22, 0, 0};
+            % SV, December 4, 2026: I changed
+            % vg.RowHeight = {22, 28, 22, 22, 0, 0};
+            % to this:  (v1.7.6: row 2, the grey hint, is in the "?" beside Copy to Box now)
+            vg.RowHeight = {22, 0, 22, 22, 0, 0};
+            %
             lv = uilabel(vg, 'Text', 'Video', 'Tooltip', 'How the compressed .mp4 looks (set once per experiment)');
             lv.Layout.Row = 3; lv.Layout.Column = 1;
             app.U.videoLook = uidropdown(vg, 'Items', {'Info + tracking bars', 'Info bar only', 'Camera only'}, ...
@@ -8355,7 +8849,11 @@ classdef FCXD_SVv1 < handle
             % the Session panel: only Copy to Box again
             hs = {app.U.videoLookLbl, app.U.videoLook, app.U.copyRaw, app.U.moreBtn, app.U.rawWarn};
             for q = 1:numel(hs), hs{q}.Visible = 'off'; end
-            vg = app.U.videoGrid; vg.RowHeight = {22, 28, 0, 0, 0, 0};
+            % SV, December 4, 2026: I changed
+            % vg = app.U.videoGrid; vg.RowHeight = {22, 28, 0, 0, 0, 0};
+            % to this:  (v1.7.6: the grey hint row is in the "?" beside Copy to Box now)
+            vg = app.U.videoGrid; vg.RowHeight = {22, 0, 0, 0, 0, 0};
+            %
             app.U.videoV1 = true;
             app.fitVideoRows();
             app.showVideoSettings();
@@ -9759,19 +10257,65 @@ classdef FCXD_SVv1 < handle
 
         % ------------------------------------------------------------ misc
         function logMsg(app, txt)
-            v = app.U.log.Value;
+            % SV, December 7, 2026: I changed
+            % v = app.U.log.Value;
+            % if isequal(v, {''}), v = {}; end
+            % to this:
+            % (v1.7.6 Plot only: the Run tab, and its log box, are built only when the rig is started. Until then a
+            % line goes to the log file as always and is kept for the box, see buildRest)
+            hasBox = isfield(app.U, 'log') && isvalid(app.U.log);
+            v = {};
+            if hasBox, v = app.U.log.Value; end
             if isequal(v, {''}), v = {}; end
+            %
             % SV, November 21, 2026: I changed
             % v{end+1} = [datestr(now, 'HH:MM:SS') '  ' txt];
             % app.U.log.Value = v(max(1, end-200):end);
             % try scroll(app.U.log, 'bottom'); catch, end
             % to this:  (v1.7.3, Sam: "just make the most recent event always populate at the top": newest first, the
             % same 201 lines kept)
-            v = [{[datestr(now, 'HH:MM:SS') '  ' txt]}; v(:)];
-            app.U.log.Value = v(1:min(end, 201));
+            % SV, December 4, 2026: I changed
+            % v = [{[datestr(now, 'HH:MM:SS') '  ' txt]}; v(:)];
+            % app.U.log.Value = v(1:min(end, 201));
+            % to this:  (v1.7.6, Sam: "all the events since the start of the app ... with time stamps": the box is no
+            % longer cleared at Launch and keeps LOG_KEEP lines; every line also goes to LogFile)
+            ln = [datestr(now, 'HH:MM:SS') '  ' txt];
+            v = [{ln}; v(:)];
+            % SV, December 7, 2026: I changed
+            % app.U.log.Value = v(1:min(end, FCXD_SVv1.LOG_KEEP));
+            % to this:  (v1.7.6 Plot only, see above)
+            if hasBox, app.U.log.Value = v(1:min(end, FCXD_SVv1.LOG_KEEP)); else, app.LogEarly{end + 1} = ln; end
+            %
+            if ~isempty(app.LogFile)
+                try
+                    fid = fopen(app.LogFile, 'a');
+                    if fid > 0, fprintf(fid, '%s  %s\r\n', datestr(now, 'yyyy-mm-dd'), strrep(ln, newline, ' | ')); fclose(fid); end
+                catch
+                end
+            end
+            %
             try scroll(app.U.log, 'top'); catch, end
             %
             fprintf('[FCXD_SVv1] %s\n', txt);
+        end
+
+        % SV, December 4, 2026: I added
+        function showBoxHelp(app)
+            % (v1.7.6) the "?" beside Copy to Box
+            uialert(app.Fig, FCXD_SVv1.boxHelpText(), 'Copy to Box', 'Icon', 'info');
+        end
+
+        function openFullLog(app)
+            % (v1.7.6) the "Full log" button: the file with every log line since this start, in Notepad
+            if isempty(app.LogFile) || ~isfile(app.LogFile)
+                app.say('No log file yet: nothing has been logged since FCXD started.', 'Full log');
+                return;
+            end
+            try
+                winopen(app.LogFile);
+            catch e
+                app.say(['Could not open ' app.LogFile ': ' e.message], 'Full log');
+            end
         end
 
         % SV, November 11, 2026: I added
@@ -9779,6 +10323,16 @@ classdef FCXD_SVv1 < handle
         function onMidTab(app)
             % Plot uses the whole window: the Session and Rig columns fold away while it is
             % shown and come back on Design / Run / Analyze (layout A, Sam 2026-11-11).
+            % SV, December 7, 2026: I added
+            % (v1.7.6, Plot only: Design and Run need the rig, so a click on them puts Plot back and asks first; the
+            % layout stays Plot's, and the add-on is not told it is hidden. See askStartRig)
+            if app.PlotOnly && isfield(app.U, 'plotTab') && app.U.midTabs.SelectedTab ~= app.U.plotTab
+                want = app.U.midTabs.SelectedTab;
+                app.U.midTabs.SelectedTab = app.U.plotTab;
+                app.askStartRig(want);
+                return;
+            end
+            %
             onPlot = isfield(app.U, 'plotTab') && app.U.midTabs.SelectedTab == app.U.plotTab;
             % SV, November 20, 2026: I changed
             % if onPlot && (app.Running || app.Analyzing)
@@ -9827,10 +10381,158 @@ classdef FCXD_SVv1 < handle
             if onPlot, app.showPlot(); end
         end
 
+        % SV, December 7, 2026: I added
+        % (v1.7.6, Sam 2026-12-07, the Plot shortcut: FCXD opens on Plot without starting the rig. Mock-up:
+        % Graphics\Explainers - FCXD Plot\plot_only_start_mockup (2026-12-07).png, "Yes, go ahead")
+        function showPlotOnly(app)
+            % the Plot-only start: a one-line banner, the Plot tab shown, a line in the log
+            app.U.banner.Text = 'Plot only: the rig is not started (no Arduinos, speaker, or camera)';
+            app.U.bannerBtn.Visible = 'off';
+            rh = app.U.outer.RowHeight; rh{1} = 28; app.U.outer.RowHeight = rh;
+            app.U.midTabs.SelectedTab = app.U.plotTab;
+            app.onMidTab();
+            app.logMsg('Plot only: the rig is not started. Design or Run asks before starting it.');
+        end
+
+        function askStartRig(app, want)
+            % a click on Design or Run in Plot only (want = the tab clicked). Stay on Plot is the default and what
+            % closing the question means. One question at a time.
+            app.RigAskWant = want;
+            if app.RigAsking, return; end
+            app.RigAsking = true;
+            try
+                uiconfirm(app.Fig, ['Design and Run need the rig. Starting it connects the speaker and the control ' ...
+                    'Arduino and runs the setup check, as when FCXD_SVv1 opens on its own. Plot stays as it is.'], ...
+                    'Start the rig?', 'Options', {'Stay on Plot', 'Start the rig'}, 'DefaultOption', 1, ...
+                    'CancelOption', 1, 'Icon', 'question', 'CloseFcn', @(~, e) app.onRigAnswer(e.SelectedOption));
+            catch e
+                app.RigAsking = false;
+                app.logMsg(['Start the rig? could not be asked: ' e.message]);
+            end
+        end
+
+        function onRigAnswer(app, choice)
+            % the answer to "Start the rig?" (also called by the self-test, which cannot click)
+            app.RigAsking = false;
+            want = app.RigAskWant; app.RigAskWant = [];
+            if ~isvalid(app) || ~isvalid(app.Fig) || ~app.PlotOnly || ~strcmp(choice, 'Start the rig'), return; end
+            wantTitle = 'Design';
+            if ~isempty(want) && isvalid(want), wantTitle = want.Title; end
+            app.startRig();
+            % the tabs are made again by startRig (buildRest), so the tab clicked is found again by its name, and
+            % onMidTab puts the Session and Rig columns back
+            t = findobj(app.U.midTabs.Children, 'flat', 'Title', wantTitle);
+            if ~isempty(t), app.U.midTabs.SelectedTab = t(1); end
+            app.onMidTab();
+        end
+
+        function startRig(app)
+            % everything a normal start does after the Plot tab, once, for an app that opened in Plot only: old
+            % installs cleaned up, the Session, Design, Run and Rig parts built, the Record-to disk tested, the video
+            % jobs and their timer, what this PC has, the speaker, the control Arduino, and the setup check with its
+            % banner (the camera connects later, at Preview or Launch, as in a normal start). Same steps as the
+            % start-up window's, in a progress box.
+            app.PlotOnly = false;
+            app.U.banner.Text = '';
+            app.U.bannerBtn.Visible = 'on';
+            rh = app.U.outer.RowHeight; rh{1} = 0; app.U.outer.RowHeight = rh;
+            app.logMsg('Starting the rig.');
+            t0 = tic;
+            d = [];
+            try d = uiprogressdlg(app.Fig, 'Title', 'Starting the rig', 'Message', 'Building Design and Run', 'Value', 0); catch, end
+            steps = {'Building Design and Run', 'Testing the Record-to disk', 'Video jobs and the CPU meter', ...
+                'Checking this PC', 'Connecting the speaker and the control Arduino'};
+            for s = 1:numel(steps)
+                try if ~isempty(d) && isvalid(d), d.Message = steps{s}; d.Value = (s - 1) / numel(steps); end, catch, end
+                drawnow;
+                try
+                    switch s
+                        case 1
+                            [oldMsgs, oldStuck] = app.cleanOld();
+                            app.buildRest();
+                            for k = 1:numel(oldMsgs), app.logMsg(oldMsgs{k}); end
+                            if ~isempty(oldStuck), app.warnOldCode(oldStuck); end
+                        case 2
+                            app.refreshAll();
+                        case 3
+                            app.startJobs();
+                        case 4
+                            app.Req = fcxd_requirements();
+                        case 5
+                            app.startupConnect();
+                    end
+                catch e
+                    app.logMsg(sprintf('Starting the rig, %s: %s', lower(steps{s}), e.message));
+                end
+            end
+            try if ~isempty(d) && isvalid(d), close(d); end, catch, end
+            app.logMsg(sprintf('Rig started in %.0f s.', toc(t0)));
+            app.applyRequirements(true);
+        end
+
+        function [oldMsgs, oldStuck] = cleanOld(app)
+            % a new install must leave no old copy behind (Sam, 2026-11-12); not in tests. Moved here from the
+            % constructor (v1.7.6) so startRig can do it for an app that opened in Plot only.
+            oldMsgs = {};
+            oldStuck = struct('folder', {}, 'version', {}, 'why', {});
+            if app.Quiet, return; end
+            try
+                [oldMsgs, oldStuck] = FCXD_SVv1.cleanOldInstalls( ...
+                    fullfile(getenv('APPDATA'), 'MathWorks', 'MATLAB Add-Ons', 'Apps'), ...
+                    fileparts(mfilename('fullpath')));
+            catch
+            end
+        end
+
+        function startJobs(app)
+            % the video jobs from the last 3 days and their 2-s timer. Moved here from the constructor (v1.7.6) so
+            % startRig can do it for an app that opened in Plot only.
+            [app.Tools.ffmpeg, app.Tools.ffprobe] = fcxd_find_tools(app.P.ffmpegPath);
+            app.scanOldJobs();
+            app.JobTimer = timer('ExecutionMode', 'fixedSpacing', 'Period', 2, ...
+                'BusyMode', 'drop', 'TimerFcn', @(~, ~) app.updateJobs(), 'Name', 'FCXD_SVv1 jobs');
+            start(app.JobTimer);
+        end
+
+        function buildRest(app)
+            % the rest of buildUI for an app that opened in Plot only (keep in step with buildUI from "lc =" on).
+            % The tab group is made again with Design and Run filled in, and the Plot tab's contents (with the
+            % FCXD_Plot_SVv1 add-on attached, folder and all) move into the new Plot tab, so Plot stays as it is.
+            g = app.U.mainGrid;
+            lc = uigridlayout(g, [4 1]); lc.Layout.Row = 1; lc.Layout.Column = 1;
+            lc.Padding = [0 0 0 0]; lc.RowSpacing = 2;
+            lc.RowHeight = {600, 8, 186, '1x'};
+            app.U.leftCol = lc;
+            app.buildSessionPanel(lc);
+            oldTabs = app.U.midTabs;
+            oldPlot = gobjects(0);
+            if isfield(app.U, 'plotTab') && isvalid(app.U.plotTab), oldPlot = app.U.plotTab.Children; end
+            app.buildDesignPanel(g);
+            if ~isempty(oldPlot) && isfield(app.U, 'plotTab') && isvalid(app.U.plotTab)
+                set(oldPlot, 'Parent', app.U.plotTab);
+            end
+            delete(oldTabs);
+            app.buildRigPanel(g);
+            app.buildLabLogo(lc);
+            app.U.divL = app.makeDivider(g, 1, 2, 'left');
+            app.U.divR = app.makeDivider(g, 1, 4, 'right');
+            app.U.divS = app.makeDivider(lc, 2, 1, 'session');
+            app.U.divRun = app.makeDivider(app.U.rightCol, 2, 1, 'run');
+            app.U.divRt = app.makeDivider(app.U.rightCol, 4, 1, 'retrack');
+            app.U.divListen = addlistener(app.Fig, 'WindowMousePress', @(~, e) app.dividerPress(e));
+            app.applyLayout();
+            % the lines logged before the Run tab's log box existed (see logMsg), oldest at the bottom
+            if ~isempty(app.LogEarly) && isfield(app.U, 'log') && isvalid(app.U.log)
+                app.U.log.Value = flip(app.LogEarly(:));
+                app.LogEarly = {};
+            end
+        end
+        %
+
         % SV, November 20, 2026: I changed showPlot and plotFolder (v1.7.0). The old versions built PMA_Extraction
         % and reloaded the Analyze tab's folder; unchanged copy: lines 9483-9528 of
-        % My Projects\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
-        % (lines 9272-9317 in the v1.6.8 archive, My Projects\FCXD Pipeline\FCXD_SVv1\archive\).
+        % Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
+        % (lines 9272-9317 in the v1.6.8 archive, Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\archive\).
         % to this:
         function showPlot(app)
             % First time: build the core's part of the tab (status line + host panel) and attach the FCXD_Plot_SVv1
@@ -9881,6 +10583,9 @@ classdef FCXD_SVv1 < handle
 
         function s = plotStatusText(app)
             % short rig + video-job status for the Plot tab (the Rig column is hidden there)
+            % SV, December 7, 2026: I added  (v1.7.6 Plot only: no rig and no video jobs yet)
+            if app.PlotOnly, s = 'Rig not started'; return; end
+            %
             if app.Running, s = 'Recording'; else, s = 'Rig idle'; end
             D = {};
             if isfield(app.U, 'jobTable') && isvalid(app.U.jobTable), D = app.U.jobTable.Data; end
@@ -9910,6 +10615,11 @@ classdef FCXD_SVv1 < handle
                 catch
                 end
             end
+            %
+            % SV, December 4, 2026: I added
+            % (v1.7.6, Sam: "all the events since the start of the app": a message box is an event too, so it is logged
+            % (while the window is hidden it already was, below))
+            if ~app.figHidden(), try app.logMsg(sprintf('%s: %s', ttl, msg)); catch, end, end
             %
             if app.Quiet
                 fprintf('[FCXD_SVv1 %s] %s\n', ttl, msg);
@@ -10024,10 +10734,90 @@ classdef FCXD_SVv1 < handle
             catch
             end
             %
+            % SV, December 3, 2026: I added
+            % (v1.7.6: the MATLAB window comes back when the app closes, and when a start fails part-way, so the
+            % error is on the screen)
+            if ~isempty(app.DeskState)
+                FCXD_SVv1.desktopRestore(app.DeskState);
+                app.DeskState = [];
+            end
+            %
         end
     end
 
     methods (Static)
+        % SV, December 7, 2026: I added
+        function app = openPlot(varargin)
+            % v1.7.6, for the APPS > FCXD_Plot_SVv1 shortcut (Sam, 2026-12-07: "for this Plot shortcut in apps to lead
+            % directly to the plot tab in the app"). An FCXD_SVv1 window already open: its Plot tab, brought forward,
+            % no second copy (two would fight over the Arduinos and the camera; during a recording onMidTab keeps Run,
+            % as always). None open: a new one in Plot only, which does not start the rig. varargin goes to the new
+            % one (the self-test passes 'simulate', 'quiet'), and a test app only ever finds test apps.
+            quiet = any(strcmpi(varargin, 'quiet'));
+            app = FCXD_SVv1.findOpen(quiet);
+            if isempty(app)
+                app = FCXD_SVv1('plotonly', varargin{:});
+                return;
+            end
+            if isfield(app.U, 'plotTab') && isvalid(app.U.plotTab)
+                app.U.midTabs.SelectedTab = app.U.plotTab;
+                app.onMidTab();
+            end
+            try figure(app.Fig); catch, end
+        end
+
+        function app = findOpen(quiet)
+            % the FCXD_SVv1 app whose window is open (its figure holds it, see buildUI); [] = none. quiet: a test
+            % app (true) or a real one (false), never the other kind
+            app = [];
+            figs = findall(groot, 'Type', 'figure');
+            for k = 1:numel(figs)
+                try
+                    a = getappdata(figs(k), 'FCXD_SVv1');
+                    if ~isempty(a) && isvalid(a) && isvalid(a.Fig) && isequal(a.Quiet, quiet)
+                        app = a;
+                        return;
+                    end
+                catch
+                end
+            end
+        end
+        %
+
+        % SV, December 3, 2026: I added
+        function st = desktopMinimize()
+            % v1.7.6 (Sam, 2026-12-03): minimize the MATLAB desktop while FCXD runs, so the app is the only MATLAB
+            % window on the screen. Returns the desktop's window state from before, for desktopRestore.
+            % [] = nothing done: no desktop (-batch), already minimized, or a desktop with no Java main frame (the
+            % new desktop of R2025a and later). Never stops the app from starting.
+            st = [];
+            try
+                if ~usejava('desktop'), return; end
+                jf = com.mathworks.mde.desk.MLDesktop.getInstance().getMainFrame(); %#ok<JAPIMATHWORKS> gone in a later release: then the catch, and nothing happens
+                if isempty(jf), return; end
+                s = double(jf.getExtendedState());
+                ic = double(java.awt.Frame.ICONIFIED);
+                if bitand(s, ic), return; end
+                javaMethodEDT('setExtendedState', jf, bitor(s, ic));   % keeps "maximized" for the restore
+                st = s;
+            catch
+                st = [];
+            end
+        end
+
+        function desktopRestore(st)
+            % v1.7.6: put the MATLAB desktop back the way desktopMinimize found it (normal or maximized).
+            try
+                if isempty(st) || ~usejava('desktop'), return; end
+                jf = com.mathworks.mde.desk.MLDesktop.getInstance().getMainFrame(); %#ok<JAPIMATHWORKS>
+                if isempty(jf), return; end
+                javaMethodEDT('setExtendedState', jf, st);
+            catch
+            end
+        end
+        %
+
+
         % SV, November 12, 2026: I added
         function [msgs, stuck] = cleanOldInstalls(appsDir, myDir)
             % Sam: "when i install a new version, it should get rid of the old version".
@@ -10101,8 +10891,14 @@ classdef FCXD_SVv1 < handle
             %     'retrack', 400);
             % to this:  (v1.7.3, Sam: "you can make the run dialogue box smaller to accomodate background jobs. just
             % make the most recent event always populate at the top": Run 190 px, the log newest-first (logMsg))
+            % SV, December 4, 2026: I changed
+            % L = struct('left', FCXD_SVv1.MAIN_COLS{1}, 'right', FCXD_SVv1.MAIN_COLS{3}, 'session', NaN, 'run', 190, ...
+            %     'retrack', 400);
+            % to this:  (v1.7.6, Sam: "make the retrack window half the size, and give that area with the video jobs":
+            % Re-track 200 px, Video jobs the rest; applyLayout replaces a saved height once, mark retrackV176)
             L = struct('left', FCXD_SVv1.MAIN_COLS{1}, 'right', FCXD_SVv1.MAIN_COLS{3}, 'session', NaN, 'run', 190, ...
-                'retrack', 400);
+                'retrack', 200);
+            %
             %
             %
             %
@@ -10118,6 +10914,60 @@ classdef FCXD_SVv1 < handle
             % seconds -> 'm:ss' (v1.6.4)
             t = max(0, floor(t)); s = sprintf('%d:%02d', floor(t / 60), mod(t, 60));
         end
+
+        % SV, December 4, 2026: I added
+        function s = shortPath(p, n)
+            % (v1.7.6, the folder graphic) a long path cut from the left at a folder boundary, so the end shows:
+            % 'C:\Users\x\Box\LabData\2026-11-30_SST' -> '...\2026-11-30_SST'
+            p = char(p); s = p;
+            if numel(p) <= n, return; end
+            parts = strsplit(p, {'\', '/'}); parts = parts(~cellfun(@isempty, parts));
+            s = parts{end};
+            for k = numel(parts) - 1:-1:1
+                t = [parts{k} '\' s];
+                if numel(t) + 2 > n, break; end
+                s = t;
+            end
+            s = [char(8230) '\' s];
+        end
+
+        % SV, December 5, 2026: I added (back from D2 of 12-04, Sam's pick "D2")
+        function foldBadge(h, who)
+            % (v1.7.6, the folder graphic) the "you name it" / "FCXD makes" tag: orange = you, blue = the app
+            switch who
+                case 'you name it', h.Text = [' ' who ' ']; h.BackgroundColor = [1 0.90 0.78]; h.FontColor = [0.55 0.28 0];
+                case 'FCXD makes',  h.Text = [' ' who ' ']; h.BackgroundColor = [0.85 0.91 1]; h.FontColor = [0.08 0.28 0.6];
+                otherwise,          h.Text = '';
+            end
+        end
+        %
+
+        function s = boxHelpText()
+            % (v1.7.6, Sam: "the description under box can go into a ? icon popup next to Copy to Box ... you can fill in
+            % more useful info") the text of the "?" beside Copy to Box (its tooltip and its message box)
+            s = sprintf(['Copy to Box is the experiment folder on Box. Give it the same name as the Record to folder ' ...
+                '(YYYY-MM-DD_experiment). Leave it empty and nothing is copied.\n\n' ...
+                'After each session the video is compressed in the background (Video jobs, on the right). Then ' ...
+                'the session''s files are uploaded to Copy to Box\\condition_day\\Experiment ID, the same folders as on ' ...
+                'this PC (see the folder template under it). That is the _preprocessed.mp4 video, the .mat (events ' ...
+                'and settings), the _reward_data .txt, the _cue_frames .csv, csp.wav (the tone), and the QuickTrack ' ...
+                'folder.\n\n' ...
+                'The raw .avi (about 50 GB a session) stays on this PC, in og_large_vids next to the experiment ' ...
+                'folder. It goes to Box only when "Also upload the raw .avi" is ticked in the Upload gear menu ' ...
+                '(Video jobs).\n\n' ...
+                'Test runs (test1, test2 ...) are never copied.\n\n' ...
+                'Upload Hold (Video jobs) keeps the uploads waiting, and pauses one that is running.']);
+        end
+
+        function w = wrapWords(s, n)
+            % (v1.7.6, the folder graphic) a message split into lines of at most about n characters, at spaces
+            words = strsplit(strtrim(char(s)), ' '); w = {''};
+            for k = 1:numel(words)
+                if isempty(w{end}), t = words{k}; else, t = [w{end} ' ' words{k}]; end
+                if numel(t) > n && ~isempty(w{end}), w{end + 1} = words{k}; else, w{end} = t; end %#ok<AGROW>
+            end
+        end
+        %
         %
 
         % SV, November 21, 2026: I added
@@ -10702,7 +11552,7 @@ classdef FCXD_SVv1 < handle
 
         % SV, November 20, 2026: I removed the Analyze tab's static helpers (v1.7.0): anFindSessions, anIsSession,
         % anListDirs, anSessionStatus (95 lines). Unchanged copy: lines 10270-10364 of
-        %   My Projects\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
+        %   Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
         %
 
         % SV, November 12, 2026: I added
@@ -10732,7 +11582,7 @@ classdef FCXD_SVv1 < handle
         %
 
         % SV, November 20, 2026: I removed roiText and organizeHelpText (Analyze tab only; v1.7.0). Unchanged copy:
-        % lines 10391-10414 of My Projects\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
+        % lines 10391-10414 of Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\FCXD_SVv1 (v1.6.9).m
         %
         %
 

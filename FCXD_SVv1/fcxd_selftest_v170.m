@@ -7,7 +7,7 @@ function fcxd_selftest_v170(o, chk)
 %      to the tab's panel with this run's data folder; the side columns fold away and come back on Design (the old
 %      T24 check); Plot refuses while recording; the add-on is told when its tab is hidden.
 %   D. An add-on with another API: the tab shows that one line, no plots, no error.
-%   The add-on is looked for next to the app folder, else in Box\Claude Projects\PMA_Software (read only, copied to
+%   The add-on is looked for next to the app folder, else in Box\Claude Projects\Materials & Methods\PMA Software (read only, copied to
 %   o.dir); C and D are skipped (with a line saying so) when there is none.
 %
 % SV, November 20, 2026: I added this file (FCXD_Plot_SVv1 thread).
@@ -52,7 +52,16 @@ end
 
 % ------------------------------------------------------------- the add-on copy for C and D
 src = sib;
-if ~isfolder(src), src = fullfile(getenv('USERPROFILE'), 'Box', 'Claude Projects', 'PMA_Software', name); end
+% SV, November 29, 2026: I changed
+% if ~isfolder(src), src = fullfile(getenv('USERPROFILE'), 'Box', 'Claude Projects', 'PMA_Software', name); end
+% to this (PMA_Software moved to Materials & Methods\PMA Software (Sam, 2026-11-29)):
+% SV, November 30, 2026: I changed
+% if ~isfolder(src), src = fullfile(getenv('USERPROFILE'), 'Box', 'Claude Projects', 'Materials & Methods', 'PMA Software', name); end
+% to this (the add-on's source moved into FCXD development, source folder, next to the core's (Sam, 2026-11-30)):
+if ~isfolder(src), src = fullfile(getenv('USERPROFILE'), 'Box', 'Claude Projects', 'Materials & Methods', 'PMA Software', ...
+        'FCXD development', 'source', name); end
+%
+%
 if ~isfolder(src) || ~isfile(fullfile(src, [name '.m']))
     fprintf('  (T31 C and D skipped: no %s folder found next to the app or in Box)\n', name);
     if ~isempty(onPath), addpath(onPath); end

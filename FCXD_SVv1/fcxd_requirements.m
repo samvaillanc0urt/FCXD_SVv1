@@ -62,7 +62,11 @@ if ~ok && hasImaq
     warning(w);
 end
 if ok, det = 'installed'; elseif hasImaq, det = 'not installed'; else, det = 'needs the Image Acquisition Toolbox first'; end
-R = add(R, 'pointgrey', 'Point Grey camera support package', 'talking to the Point Grey (Chameleon3) camera', ...
+% SV, December 2, 2026: I changed
+% R = add(R, 'pointgrey', 'Point Grey camera support package', 'talking to the Point Grey (Chameleon3) camera', ...
+% to this (Sam wants the name MATLAB's own installer shows, so it can be ticked off while scrolling that list):
+R = add(R, 'pointgrey', 'Image Acquisition Toolbox Support Package for Point Grey Hardware', ...
+    'talking to the Point Grey (Chameleon3) camera', ...
     'record', false, false, ok, det, ...
     [sprintf(hsp, 'Point Grey') ' Pick "Image Acquisition Toolbox Support Package for Point Grey Hardware"; ' ...
     'it also installs the camera driver (FlyCapture2).'], ...
@@ -177,6 +181,20 @@ R = add(R, 'arduinoide', 'Arduino IDE', 'uploading the reward sketch (once per A
     'https://www.arduino.cc/en/software');
 %
 
+% SV, December 2, 2026: I added
+% One list, MATLAB first and then the add-ons A-Z, because that is the order MATLAB's own installer shows
+% them in and Sam ticks them off while scrolling it (Sam, 2026-12-02: "always give the complete list and is
+% alphabetical order because thats the way it appears when installing matlab on a computer and adding
+% toolboxes and stuff at the same time"). Things that are not MATLAB add-ons follow, also A-Z.
+% The rows are still BUILT in their old order above, because each one depends on the checks run before it
+% (pk and hasImaq). Only the order they are reported in changes, so reverting means deleting this block.
+ORDER = {'matlab', ...
+    'imaq', 'pointgrey', 'images', 'arduino', 'parallel', 'signal', 'stats', ...   % A-Z by product name
+    'arduinoide', 'ffmpeg', 'psychtoolbox', 'tdt'};                                % not MATLAB add-ons, A-Z
+[known, pos] = ismember(ORDER, {R.id});
+R = [R(pos(known)), R(~ismember({R.id}, ORDER))];   % anything new and unlisted keeps its place at the end
+%
+
 if nargout == 0
     printList(R);
     clear R
@@ -209,7 +227,9 @@ fprintf('\nFCXD_SVv1 setup check (MATLAB R%s)\n', version('-release'));
 for k = 1:numel(R)
     r = R(k);
     if r.ok, m = '  OK  '; elseif r.optional, m = ' (opt)'; else, m = ' MISSING'; end
-    fprintf('%-8s %-45s %s\n', m, r.name, r.detail);
+    % SV, December 2, 2026: I changed the name column from %-45s to %-64s, because the Point Grey row now
+    % carries its full MATLAB product name (64 characters) and would otherwise push the detail out of line.
+    fprintf('%-8s %-64s %s\n', m, r.name, r.detail);
     if ~r.ok
         fprintf('         %s\n', r.steps);
         if ~isempty(r.url)

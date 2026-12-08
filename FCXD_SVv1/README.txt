@@ -6,7 +6,7 @@ START
   again for each new version (it replaces the old one). Then MATLAB -> APPS tab ->
   FCXD_SVv1. Saved presets live in Documents\MATLAB\FCXD_SVv1\presets, so
   re-installing never deletes them.
-  Or straight from a code folder (e.g. Box\Claude Projects\PMA_Software\FCXD_SVv1):
+  Or straight from a code folder (e.g. Box\Claude Projects\Materials & Methods\PMA Software\FCXD development\source\FCXD_SVv1):
       addpath('<that folder>')
       FCXD_SVv1                  (real rig)
       FCXD_SVv1('simulate')      (no hardware needed)
@@ -16,13 +16,19 @@ NEW COMPUTER / SHARING WITH A LAB MEMBER
   whole folder except the Arduino IDE). Everything else FCXD_SVv1 uses is inside
   it (third_party\: Psychtoolbox sound, ffmpeg, TDT SDK, and the Arduino IDE for
   uploading the reward sketch; reward_sketches\: the reward Arduino programs).
-  What the other computer needs, from its own MATLAB license:
+  What the other computer needs, from its own MATLAB license. This is the whole
+  list, in the order MATLAB's own installer shows it, so you can tick them off
+  while you scroll (SV, December 2, 2026, at Sam's request):
     - MATLAB R2020b or newer (older ones get a clear message and stop)
-    - Signal Processing, Image Processing, Statistics and Machine Learning
-      Toolboxes; Parallel Computing Toolbox is optional (faster QuickTrack)
-    - only to record on a rig: Image Acquisition Toolbox + its Point Grey
-      support package (installs the camera driver) and the MATLAB Support
-      Package for Arduino Hardware
+    - Image Acquisition Toolbox (rig)
+    - Image Acquisition Toolbox Support Package for Point Grey Hardware (rig;
+      Add-Ons > Get Hardware Support Packages; it installs the camera driver)
+    - Image Processing Toolbox
+    - MATLAB Support Package for Arduino Hardware (rig; Add-Ons > Get Hardware
+      Support Packages)
+    - Parallel Computing Toolbox (optional, faster QuickTrack)
+    - Signal Processing Toolbox
+    - Statistics and Machine Learning Toolbox
   You don't have to remember this: FCXD_SVv1 checks on start. A yellow banner
   says what is missing, the Rig panel shows Fix... next to the part that can't
   work, and "Setup check" (Rig panel) lists everything with "How to get it".
@@ -80,8 +86,8 @@ the plot tab")
   Live tracking in the Run tab now gives every session its QuickTrack data, and the Plot add-on (below)
   works from that. The old Analyze tab (offline QuickTrack / DLC -> pma_analyze, Sort into folders, Draw
   ROIs for old sessions) and its code (PMA_Analysis\ and the fcxd_* helpers) are archived, unchanged, in
-  My Projects\FCXD Pipeline\FCXD_SVv1\archive\Analyze + Plot tabs (v1.6.8, 2026-11-19)\, and v1.6.9 (the
-  last version with it) is in PMA_Software\FCXD_SVv1 releases\v1.6.9\.
+  Materials & Methods\PMA Software\FCXD development\FCXD_SVv1\archive\Analyze + Plot tabs (v1.6.8, 2026-11-19)\, and v1.6.9 (the
+  last version with it) is in Materials & Methods\PMA Software\FCXD development\releases\FCXD_SVv1 releases\v1.6.9\.
 
 LIVE TRACKING (v1.6.0, BIOBSERVE-style, built on QuickTrack)
   Before Launch, on the live picture (Run tab > Tracking setup):
@@ -371,7 +377,7 @@ folder for the experiment with suffix "_og_large_vids" which has them all in fol
   Box experiment folder ("i want this on box and on the videos recorded to the computers drive"). Older
   places (og_raw_vids in the experiment, v1.6.9-v1.7.2; og_large_vids in a Day folder, before v1.6.9) are
   still looked in, so older sessions keep working. Old videos are moved with
-  My Projects\FCXD Pipeline\rig_data_moves\move_raw_videos_to_og_large_vids.ps1 (preview first).
+  Materials & Methods\PMA Software\FCXD development\rig_data_moves\move_raw_videos_to_og_large_vids.ps1 (preview first).
   The window title and the start-up window show the version joined to the name: FCXD_SVv1.7.3.
 
 RE-TRACK (v1.7.1, Sam 2026-11-20: "re-runs videos through quicktrack and the ROIs that have already been

@@ -75,15 +75,31 @@ chk('T34 the Session panel label shows the same name with its date', startsWith(
 % ---------------------------------------------------------------- C. Re-track bigger, Video jobs smaller
 % Sam: "can you make the video jobs window smaller and the rerun quicktrack window bigger?"
 rh = app.U.rightCol.RowHeight;
-chk('T34 Re-track starts at 400 px (was 196); Video jobs takes the rest', FCXD_SVv1.layoutDefaults().retrack == 400 && ...
-    rh{5} == 400 && strcmp(rh{3}, '1x'), sprintf('%g', rh{5}));
+% SV, December 4, 2026: I changed
+% chk('T34 Re-track starts at 400 px (was 196); Video jobs takes the rest', FCXD_SVv1.layoutDefaults().retrack == 400 && ...
+%     rh{5} == 400 && strcmp(rh{3}, '1x'), sprintf('%g', rh{5}));
+% to this:  (v1.7.6, Sam: "make the retrack window half the size, and give that area with the video jobs": 200 px)
+chk('T34 Re-track starts at its default (200 px since v1.7.6, was 400); Video jobs takes the rest', ...
+    FCXD_SVv1.layoutDefaults().retrack == 200 && rh{5} == 200 && strcmp(rh{3}, '1x'), sprintf('%g', rh{5}));
+%
 L0 = app.P.layout;
 app.P.layout = rmfield(app.P.layout, intersect(fieldnames(app.P.layout), {'retrackV173'}));
 app.P.layout.retrack = 196;                       % a height saved by v1.7.1 / v1.7.2
 app.applyLayout(); a1 = app.U.rightCol.RowHeight{5};
 app.setLayout('retrack', 250); app.applyLayout(); a2 = app.U.rightCol.RowHeight{5};
+% SV, December 4, 2026: I changed
+% chk('T34 a Re-track height saved before v1.7.3 is replaced by the new default once; a later drag is kept', ...
+%     a1 == 400 && a2 == 250 && isfield(app.P.layout, 'retrackV173'), sprintf('%g then %g', a1, a2));
+% to this:  (v1.7.6: the default is 200 now; + the v1.7.6 mark: a 400 saved before v1.7.6 becomes 200 once)
 chk('T34 a Re-track height saved before v1.7.3 is replaced by the new default once; a later drag is kept', ...
-    a1 == 400 && a2 == 250 && isfield(app.P.layout, 'retrackV173'), sprintf('%g then %g', a1, a2));
+    a1 == FCXD_SVv1.layoutDefaults().retrack && a2 == 250 && isfield(app.P.layout, 'retrackV173'), sprintf('%g then %g', a1, a2));
+app.P.layout = rmfield(app.P.layout, intersect(fieldnames(app.P.layout), {'retrackV176'}));
+app.P.layout.retrack = 400;                       % the height v1.7.3-v1.7.5 saved
+app.applyLayout(); b1 = app.U.rightCol.RowHeight{5};
+app.setLayout('retrack', 260); app.applyLayout(); b2 = app.U.rightCol.RowHeight{5};
+chk('T34 v1.7.6: a 400-px Re-track saved before v1.7.6 becomes 200 once; a later drag is kept', ...
+    b1 == 200 && b2 == 260 && isfield(app.P.layout, 'retrackV176'), sprintf('%g then %g', b1, b2));
+%
 app.P.layout = L0; app.applyLayout();
 
 % ---------------------------------------------------------------- D. Run smaller, the newest log line on top
@@ -95,10 +111,23 @@ app.logMsg('T34 first line'); app.logMsg('T34 second line');
 v = cellstr(app.U.log.Value);
 chk('T34 the run log is newest-first: the latest event is the top line', contains(v{1}, 'T34 second line') && ...
     contains(v{2}, 'T34 first line'), strjoin(v(1:min(2, end)), ' | '));
-for k = 1:260, app.logMsg(sprintf('T34 filler %d', k)); end
+% SV, December 4, 2026: I changed
+% for k = 1:260, app.logMsg(sprintf('T34 filler %d', k)); end
+% v = cellstr(app.U.log.Value);
+% chk('T34 the log keeps the newest 201 lines (the oldest drop off the bottom)', numel(v) == 201 && ...
+%     contains(v{1}, 'filler 260') && contains(v{end}, 'filler 60'), sprintf('%d lines, last "%s"', numel(v), v{end}));
+% to this:  (v1.7.6, Sam: "all the events since the start of the app ... with time stamps": the box keeps LOG_KEEP
+% (1,000) lines and every line also goes to the log file)
+nk = FCXD_SVv1.LOG_KEEP;
+for k = 1:nk + 59, app.logMsg(sprintf('T34 filler %d', k)); end
 v = cellstr(app.U.log.Value);
-chk('T34 the log keeps the newest 201 lines (the oldest drop off the bottom)', numel(v) == 201 && ...
-    contains(v{1}, 'filler 260') && contains(v{end}, 'filler 60'), sprintf('%d lines, last "%s"', numel(v), v{end}));
+chk('T34 the log keeps the newest 1,000 lines (the oldest drop off the bottom)', numel(v) == nk && ...
+    contains(v{1}, sprintf('filler %d', nk + 59)) && contains(v{end}, 'filler 60'), sprintf('%d lines, last "%s"', numel(v), v{end}));
+lf = ''; if isfile(app.LogFile), lf = fileread(app.LogFile); end
+chk('T34 v1.7.6: the log file keeps every line since start-up, with the date and time (Full log)', ...
+    contains(lf, 'T34 first line') && contains(lf, 'filler 1') && contains(lf, sprintf('filler %d', nk + 59)) && ...
+    ~isempty(regexp(lf, '\d{4}-\d{2}-\d{2}  \d{2}:\d{2}:\d{2}  T34 first line', 'once')), app.LogFile);
+%
 
 % ---------------------------------------------------------------- E. Re-track Watch in the Run tab
 % Sam: "i want to see these videos being tracked at faster speed in the live view tab ... a stop button so i can adjust

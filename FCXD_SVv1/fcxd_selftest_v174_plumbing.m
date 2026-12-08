@@ -13,11 +13,34 @@ mkdir(base);
 
 % ---------------------------------------------------------------- A. Re-track panel
 cls = fullfile(base, 'cls'); mkdir(cls);
+% SV, December 5, 2026: I changed
+% writeLines(fullfile(cls, 'T35FakeApp.m'), { ...
+%     'classdef T35FakeApp < handle'
+%     '    % T35: the parts of FCXD_SVv1 the Re-track panel uses'
+%     '    properties'
+%     '        CtlDir = ''''; P = struct(''rtRun'', true, ''rtWorkers'', 3); Running = false;'
+%     '        Tools = struct(''ffmpeg'', ''ffmpeg.exe''); Log = {}; Req = {}; ReqFail = {};'
+%     '    end'
+%     '    methods'
+%     '        function logMsg(a, t), a.Log{end + 1} = t; end'
+%     '        function say(a, m, ~), a.Log{end + 1} = [''SAY '' m]; end'
+%     '        function setP(a, k, v), a.P.(k) = v; end'
+%     '        function d = watchingDir(~), d = ''''; end'
+%     '        function tf = sessionJobBusy(~, ~), tf = false; end'
+%     '        function [ok, why] = requeueSession(a, d, ~)'
+%     '            a.Req{end + 1} = d; ok = ~any(strcmp(a.ReqFail, d)); why = '''';'
+%     '            if ~ok, why = ''Could not queue the video job: ffprobe failed (T35 test)''; end'
+%     '        end'
+%     '    end'
+%     'end'});
+% to this:  (v1.7.5 made "Show in Run tab" the default when P has no rtWatch: Re-track then opens each session in the
+% Run tab and starts no background worker. T35 checks the background workers, so its fake app sets rtWatch = false.
+% Found by the v1.7.6 full run, 2026-12-05: 4 T35 checks failed, "Unrecognized ... 'watchStart' for class 'T35FakeApp'")
 writeLines(fullfile(cls, 'T35FakeApp.m'), { ...
     'classdef T35FakeApp < handle'
-    '    % T35: the parts of FCXD_SVv1 the Re-track panel uses'
+    '    % T35: the parts of FCXD_SVv1 the Re-track panel uses (background mode: rtWatch false)'
     '    properties'
-    '        CtlDir = ''''; P = struct(''rtRun'', true, ''rtWorkers'', 3); Running = false;'
+    '        CtlDir = ''''; P = struct(''rtRun'', true, ''rtWorkers'', 3, ''rtWatch'', false); Running = false;'
     '        Tools = struct(''ffmpeg'', ''ffmpeg.exe''); Log = {}; Req = {}; ReqFail = {};'
     '    end'
     '    methods'
@@ -32,6 +55,7 @@ writeLines(fullfile(cls, 'T35FakeApp.m'), { ...
     '        end'
     '    end'
     'end'});
+%
 writeLines(fullfile(cls, 'T35Retrack.m'), { ...
     'classdef T35Retrack < FcxdRetrack'
     '    % T35: the Re-track panel with a test worker. The first worker start runs a tick, as the due timer did'

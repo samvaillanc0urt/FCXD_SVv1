@@ -191,6 +191,11 @@ app.RoiConfirmed = false; pause(1.1);
 % (v1.6.5: one photo per experimental day: today's photo is kept without asking; the mouse check is for a new
 % Day, so make this look like one: the photo is another Day's and today's file is gone)
 app.EmptyBox.day = 'OtherDay_20000101';
+% SV, December 4, 2026: I added
+% (v1.7.6, on purpose: a photo no session has used yet now follows the Experiment ID's Day, so "another Day's photo"
+% also needs a session recorded with it, as on the rig)
+app.EmptyBox.used = true;
+%
 ebf = dir(fullfile(app.CtlDir, 'empty_box', '*.mat')); for q = 1:numel(ebf), delete(fullfile(ebf(q).folder, ebf(q).name)); end
 %
 app.roiConfirm('Cancel');

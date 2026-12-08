@@ -3,7 +3,7 @@ classdef FcxdLiveTracker < handle
     %   Sam (2026-11-12/13): track the mouse live during the session like BIOBSERVE: MidBack + head dots,
     %   live time in each ROI, track length, speed, freezing; sliders set before Launch on the live
     %   picture; a brush to black out areas; the whole track in the freezing-map style.
-    %   Plan + picks: My Projects\FCXD Pipeline\FCXD_SVv1\design\live_tracking_plan (2026-11-12).md
+    %   Plan + picks: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\design\live_tracking_plan (2026-11-12).md
     %
     %   Method = QuickTrack's (fcxd_quick_track, 'Stage','functions'): empty-box background, gain
     %   correction, background minus frame, threshold (K noise SD / min contrast / animal filter),
@@ -472,25 +472,48 @@ classdef FcxdLiveTracker < handle
             if whole
                 if ~live, rgb = uint8(0.4 * double(rgb) + 0.6 * 255); end
                 obj.updateWhole(size(rgb));
+                % SV, December 2, 2026: I changed
+                % if ~isempty(obj.WholeMask)
+                %     m = repmat(obj.WholeMask, 1, 1, 3);
+                %     if live
+                %         % SV, November 13, 2026: I changed
+                %         % rgb(m) = uint8(0.35 * double(obj.WholeRGB(m)) + 0.65 * double(rgb(m)));
+                %         % to this:
+                %         % (v1.6.2, Sam's pick B: 2-px line, half see-through)
+                %         % rgb(m) = uint8(0.5 * double(obj.WholeRGB(m)) + 0.5 * double(rgb(m)));
+                %         %
+                %         % SV, November 13, 2026: I changed
+                %         % rgb(m) = uint8(0.5 * double(obj.WholeRGB(m)) + 0.5 * double(rgb(m)));
+                %         % to this:
+                %         % (v1.6.4, Sam: "can you make the live tracklength line more transparent": 30% line)
+                %         rgb(m) = uint8(0.3 * double(obj.WholeRGB(m)) + 0.7 * double(rgb(m)));
+                %         %
+                %     else
+                %         rgb(m) = obj.WholeRGB(m);
+                %     end
+                % end
+                % to this. SAME PIXELS, far less work. repmat built a 3-channel logical the size of the frame
+                % (1024x768x3 = 2.4 million elements) and the masked blend walked all of it, every picture, to paint a
+                % track that fills only 0.3-2% of the frame. Measured on Cajal, SDIG_01 HabD1
+                % (dev\watch_whole_track_cost.m): 30-80 ms a picture, against 5 ms for the 10-s trail, which put
+                % "Whole track" below 1.5x live and made it unwatchable at speed. Linear indices touch only the
+                % track's own pixels instead. The arithmetic and the blend weights are unchanged, so the picture is
+                % identical: rgb(repmat(mask,1,1,3)) is exactly [rgb(idx); rgb(idx+HW); rgb(idx+2*HW)].
+                % Sam asked for Whole track to be on by default on 2026-12-02, which is what made this worth fixing.
                 if ~isempty(obj.WholeMask)
-                    m = repmat(obj.WholeMask, 1, 1, 3);
-                    if live
-                        % SV, November 13, 2026: I changed
-                        % rgb(m) = uint8(0.35 * double(obj.WholeRGB(m)) + 0.65 * double(rgb(m)));
-                        % to this:
-                        % (v1.6.2, Sam's pick B: 2-px line, half see-through)
-                        % rgb(m) = uint8(0.5 * double(obj.WholeRGB(m)) + 0.5 * double(rgb(m)));
-                        %
-                        % SV, November 13, 2026: I changed
-                        % rgb(m) = uint8(0.5 * double(obj.WholeRGB(m)) + 0.5 * double(rgb(m)));
-                        % to this:
-                        % (v1.6.4, Sam: "can you make the live tracklength line more transparent": 30% line)
-                        rgb(m) = uint8(0.3 * double(obj.WholeRGB(m)) + 0.7 * double(rgb(m)));
-                        %
-                    else
-                        rgb(m) = obj.WholeRGB(m);
+                    idx = find(obj.WholeMask);
+                    HW = size(rgb, 1) * size(rgb, 2);
+                    for c = 1:3
+                        ii = idx + (c - 1) * HW;
+                        if live
+                            % (v1.6.4, Sam: "can you make the live tracklength line more transparent": 30% line)
+                            rgb(ii) = uint8(0.3 * double(obj.WholeRGB(ii)) + 0.7 * double(rgb(ii)));
+                        else
+                            rgb(ii) = obj.WholeRGB(ii);
+                        end
                     end
                 end
+                %
             elseif n > 1
                 t = obj.T(1:n);
                 a = find(t >= t(end) - 10, 1);

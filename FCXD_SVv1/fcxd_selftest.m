@@ -52,7 +52,11 @@ inlineNames = {'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T6b', 'T7', 'T9', 'T8', 'T10
 % SV, November 25, 2026: I changed
 % laterNames = arrayfun(@(k) sprintf('T%d', k), 18:34, 'UniformOutput', false);
 % to this:  (v1.7.4: T35 = Upload again without the raw .avi + Re-track double launch, Plot thread)
-laterNames = arrayfun(@(k) sprintf('T%d', k), 18:35, 'UniformOutput', false);
+% SV, December 7, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:35, 'UniformOutput', false);
+% to this:  (v1.7.6: T36 = the Plot-only start from the Plot shortcut)
+laterNames = arrayfun(@(k) sprintf('T%d', k), 18:36, 'UniformOutput', false);
+%
 %
 only = cellstr(o.only);
 badNames = setdiff(only, [inlineNames laterNames]);
@@ -874,7 +878,7 @@ chk('T11 cueframes + NumFrames appended to the .mat', isfield(M1, 'cueframes') &
 
 % SV, November 20, 2026: I removed T12 (the Analyze tab pipeline: anFindSessions, anSessionStatus, fcxd_analyze_session,
 % pma_analyze, fcxd_protected_reason), because v1.7.0 removes the Analyze tab and PMA_Analysis. Unchanged copy: lines
-% 787-835 of My Projects\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\fcxd_selftest.m
+% 787-835 of Materials & Methods\PMA Software\FCXD Pipeline\FCXD_Plot_SVv1\dev\v170\removed_from_v1.6.9\fcxd_selftest.m
 % Kept from T12: its first line, which puts QuickTrack on the path for the tests below that call it directly.
 fcxd_add_analysis_paths();
 %
@@ -1102,7 +1106,7 @@ end
 % %
 % to this:
 % (v1.7.0: T16 tested the old Plot tab (PMA_Extraction) and T17 the Analyze tab's old-session tools; both tabs and
-% both test files are gone. Copies: My Projects\FCXD Pipeline\FCXD_SVv1\archive\Analyze + Plot tabs (v1.6.8, 2026-11-19).)
+% both test files are gone. Copies: Materials & Methods\PMA Software\FCXD Pipeline\FCXD_SVv1\archive\Analyze + Plot tabs (v1.6.8, 2026-11-19).)
 %
 % SV, November 21, 2026: I changed
 % % SV, November 12, 2026: I added
@@ -1195,6 +1199,7 @@ grp = { ...
     'T33', @() fcxd_selftest_v172(o, @chk);    % v1.7.2: no pop-up on the hidden app window at start-up
     'T34', @() fcxd_selftest_v173(o, @chk);    % v1.7.3: FCXD_SVv1.7.3 name, layout, sizes, log order, Watch
     'T35', @() fcxd_selftest_v174_plumbing(o, @chk, ffmpeg, ffprobe);   % SV, November 25, 2026: I added (v1.7.4: Upload again without the .avi, Re-track double launch)
+    'T36', @() fcxd_selftest_v176_plotonly(o, @chk);    % SV, December 7, 2026: I added (v1.7.6: Plot-only start, the Plot shortcut)
     };
 for q = 1:size(grp, 1)
     if stopped, break; end
