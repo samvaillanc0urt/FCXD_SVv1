@@ -129,6 +129,9 @@ if isfield(b, 'statsBar') && b.statsBar
     J.compressMsg = [J.compressMsg ' + stats bar'];
 end
 %
+% SV, December 8, 2026: I added  (v1.7.8: the Video jobs row's "Info bar" pill reads this; older jobs: compressMsg)
+J.infoBar = ~strcmpi(opt.infoBarStyle, 'none');
+%
 % SV, November 25, 2026: I added
 % (v1.7.4) an upload-only job never compresses: no ffmpeg arguments, and fcxd_job.ps1 refuses to make a video for it
 J.uploadOnly = uploadOnly;
@@ -158,6 +161,9 @@ if uploadOnly
             'not put on the QuickTrack map'], s.prefix, h);
         mt = 0; mb = 0; ms = 0;
     end
+    % SV, December 8, 2026: I added  (v1.7.8: the existing .mp4 has an info bar when it is taller than the camera picture)
+    if isfinite(extra), J.infoBar = extra > 0; else, J.infoBar = []; end
+    %
 end
 %
 % SV, November 18, 2026: I added

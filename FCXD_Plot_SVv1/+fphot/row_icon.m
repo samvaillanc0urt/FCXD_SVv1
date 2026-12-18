@@ -41,6 +41,7 @@ switch id
     case 'reward_given',   n = {'PMA_28_rewardGiven_toneON', 'PMA_29_rewardGiven_toneOFF'};   % SV, December 4, 2026: I added
     case 'pokes',          n = {'PMA_30_poke_toneON', 'PMA_31_poke_toneOFF'};                 % SV, December 4, 2026: I added
     case 'tms_train',      n = {'PMA_32_tmsTrain'};     % SV, December 5, 2026: I added (made by FCXD_Run's thread)
+    case {'tms_binned', 'tms_first'}, n = {'PMA_32_tmsTrain'};   % SV, December 7, 2026: I added (the same trains)
     case 'reward',        n = {'PMA_16_rewardGiven'};
     case 'poke',          n = {'PMA_17_poke'};
     case 'freezing',      n = {'PMA_18_freezingOnset', 'PMA_19_freezingEnd'};

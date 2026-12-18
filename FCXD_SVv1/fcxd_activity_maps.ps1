@@ -39,7 +39,12 @@ function Read-Id([string]$id) {
     # fcxd_parse_id.m's rules: the Day = the first token like HabD1 / TrainD2 / Retr (+ s1/s2); the group = the last
     # sham / tms token before it; the subject = everything before the group (or the Day)
     $r = [ordered]@{ ok = $false; subject = ''; group = ''; day = '' }
-    if ($id -match '^(?i)test\d*$') { return $r }
+    # SV, December 14, 2026: I changed
+    # if ($id -match '^(?i)test\d*$') { return $r }
+    # to this (fcxd_parse_id.m's v1.7.7 rule: test1_<the real ID> is a test run too; Sam on the SDIG activity maps PDF:
+    # "the test_ activity maps should not make it in here"):
+    if ($id -match '^(?i)test\d*($|_)') { return $r }
+    #
     $tok = $id -split '_'
     $di = -1
     for ($k = 0; $k -lt $tok.Count; $k++) {

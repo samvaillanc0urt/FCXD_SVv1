@@ -45,7 +45,12 @@ delete(fig.Children);
 % One list in the order fcxd_requirements returns (MATLAB, then the add-ons A-Z, then the rest), with no
 % section headers, so it reads the same way as MATLAB's own installer list. What the headers used to say is
 % now a short note after each name, from rowNote() below (Sam, 2026-12-02).
-nRows = 1 + numel(R) + 1;
+% SV, December 8, 2026: I changed
+% nRows = 1 + numel(R) + 1;
+% to this (+ row 2: where this app lives, with an "Open app folder" button. Sam, 2026-12-08: "in setup check
+% could you find a place to print the path location where the app lives and maybe have a button that opens it?"):
+nRows = 1 + 1 + numel(R) + 1;
+%
 g = uigridlayout(fig, [nRows 3]);
 g.ColumnWidth = {26, '1x', 120};
 rh = repmat({34}, 1, nRows);           % item rows (two lines of text)
@@ -58,7 +63,18 @@ try g.Scrollable = 'on'; catch, end    % small screens: scroll instead of cuttin
 [txt, col] = summary(R);
 s = uilabel(g, 'Text', txt, 'FontSize', 14, 'FontWeight', 'bold', 'FontColor', col, 'WordWrap', 'on');
 s.Layout.Row = 1; s.Layout.Column = [1 3];
-row = 1;
+% SV, December 8, 2026: I changed
+% row = 1;
+% to this (row 2 = the app folder: the folder MATLAB runs this app from, the installed copy or the source):
+appDir = fileparts(mfilename('fullpath'));
+fl = uilabel(g, 'Text', sprintf('App folder\n%s', appDir), 'WordWrap', 'on', 'FontSize', 12, ...
+    'Tooltip', appDir, 'Tag', 'FCXD_SVv1_app_folder');
+fl.Layout.Row = 2; fl.Layout.Column = 2;
+rh{2} = 4 + 17 * (1 + max(1, ceil(numel(appDir) / 95)));
+fb = uibutton(g, 'Text', 'Open app folder', 'ButtonPushedFcn', @(~, ~) winopen(appDir));
+fb.Layout.Row = 2; fb.Layout.Column = 3;
+row = 2;
+%
 % SV, December 2, 2026: I changed the two nested loops (a section header, then its rows) to this one loop
 % over R in order. The body of the row is unchanged apart from the note after the name.
 for k = 1:numel(R)

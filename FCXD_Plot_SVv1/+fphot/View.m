@@ -70,6 +70,12 @@ classdef View < handle
         TmsPickFrom = []            % the file TmsPicks was read from
         TmsListedRoot = ''          % SV, December 7, 2026: I added (the folder TmsDays was listed for, so a folder with no TMS day isn't listed again and again)
         %
+        % SV, December 7, 2026: I added (1.4.0; Sam: "Yes, A, but I want to be able to change the bins, so just call it
+        % binned. You can do 1min, 2min, 5min bins", then T2, a Measure menu for every bar, and "Trough" by name)
+        TmsB = []                   % last TMS Binned or First 10 trains result (each mouse's trials, sets made at draw)
+        Measure = 'auc'             % the Measure menu: 'auc', 'peak', 'trough', 'below' (TMS train, Binned, First 10)
+        BinMin = 2                  % the Bins menu: 1, 2, or 5 minutes (Binned)
+        %
     end
 
     properties (Constant)
@@ -88,6 +94,7 @@ classdef View < handle
         DayAxisMargin = 36
         %
         TmsAucWidth = 200           % SV, December 7, 2026: I added (TMS train: each session's own AUC panel, px)
+        TmsSetsSumWidth = 280       % SV, December 7, 2026: I added (TMS Binned / First 10 trains: the summaries' column, px)
         WholeXMaxMin = 11           % SV, December 7, 2026: I added (TMS Whole session: the x axis always reaches 11 min; Sam: 12, then "12 minutes is too long. Make it 11")
     end
 
@@ -96,6 +103,16 @@ classdef View < handle
         WhenValue = {'whole_session', 'whole_tone', 'inter_tone_interval', 'pre_tone_baseline', 'tone_pre_shock', 'shock'}
         TonesText = {'All tones', 'Tones 1-3', 'Tones 4-6', 'Tones 7-9'}
         TonesValue = {'all', '1-3', '4-6', '7-9'}
+        % SV, December 16, 2026: I added (Tone onset's Shock menu, Sam's pick A: his pipeline's shock-outcome filter)
+        ShockText = {'All tones', 'Shocked', 'Avoided'}
+        ShockValue = {'all', 'shocked', 'avoided'}
+        %
+        % SV, December 7, 2026: I added (1.4.0, the TMS Measure and Bins menus)
+        MeasureText = {'Area (AUC)', 'Peak', 'Trough', 'Area below 0'}
+        MeasureValue = {'auc', 'peak', 'trough', 'below'}
+        BinText = {'1 min', '2 min', '5 min'}
+        BinValue = {1, 2, 5}
+        %
     end
 
     methods
@@ -125,6 +142,7 @@ classdef View < handle
             obj.TmsDays = []; obj.TmsDay = ''; obj.TmsW = []; obj.TMem = []; obj.FoundPma = ''; obj.FoundTms = '';
             %
             obj.TmsListedRoot = '';                      % SV, December 7, 2026: I added
+            obj.TmsB = [];                               % SV, December 7, 2026: I added (1.4.0)
             obj.clearPlots('Open the Photometry view to look for recordings.');
             obj.U.found.Text = '';
         end
@@ -390,7 +408,14 @@ classdef View < handle
                 switch obj.EventId
                     case 'session',     obj.calcSession();
                     case 'tms_train',   obj.calcTms();
-                    case 'tms_session', obj.calcTmsWhole();
+                    % SV, December 7, 2026: I changed
+                    % case 'tms_session', obj.calcTmsWhole();
+                    % case {'tms_binned', 'tms_first'}, obj.calcTmsSets();   % SV, December 7, 2026: I added (1.4.0)
+                    % to this (First 10 trains is one trace like Whole session, Sam: "more like the whole session Plot
+                    % and less like the aggregated plot"):
+                    case {'tms_session', 'tms_first'}, obj.calcTmsWhole();
+                    case 'tms_binned', obj.calcTmsSets();
+                    %
                     otherwise,          obj.calcEvents();
                 end
                 %
@@ -420,7 +445,11 @@ classdef View < handle
             % SV, December 5, 2026: I changed
             % if obj.Busy || isempty(obj.Res) || ~isempty(obj.Sess), return; end
             % to this (+ the TMS Whole session plot):
-            if obj.Busy || (isempty(obj.Res) && isempty(obj.TmsW)) || ~isempty(obj.Sess), return; end
+            % SV, December 7, 2026: I changed
+            % if obj.Busy || (isempty(obj.Res) && isempty(obj.TmsW)) || ~isempty(obj.Sess), return; end
+            % to this (+ TMS Binned and First 10 trains, 1.4.0):
+            if obj.Busy || (isempty(obj.Res) && isempty(obj.TmsW) && isempty(obj.TmsB)) || ~isempty(obj.Sess), return; end
+            %
             %
             obj.redraw();
         end
@@ -448,6 +477,18 @@ classdef View < handle
                     obj.U.showMice.Value = obj.ShowMice;          % (the box follows when the change comes from code)
                     obj.redraw();
                     return;
+                % SV, December 7, 2026: I added (1.4.0: the Measure and Bins menus only redraw, the trials are kept)
+                case 'measure'
+                    obj.Measure = value;
+                    obj.U.measure.Value = value;
+                    obj.redraw();
+                    return;
+                case 'bins'
+                    obj.BinMin = value;
+                    obj.U.bins.Value = value;
+                    obj.redraw();
+                    return;
+                %
                 otherwise, w.(name) = value;
             end
             obj.Win(obj.EventId) = w;
@@ -459,6 +500,13 @@ classdef View < handle
             % the numbers shown, tab separated (Copy numbers)
             if nargin < 2, toClipboard = true; end
             txt = '';
+            % SV, December 7, 2026: I added (1.4.0: TMS Binned and First 10 trains, every mouse's number per panel)
+            if ~isempty(obj.TmsB)
+                txt = obj.tmsSetsCopyText();
+                if toClipboard && ~isempty(txt), clipboard('copy', txt); end
+                return;
+            end
+            %
             % SV, December 5, 2026: I added (the two TMS plots: every mouse's AUCs by session, or by 2-min bin)
             if ~isempty(obj.TmsW) || (~isempty(obj.Res) && isfield(obj.Res, 'isTms'))
                 txt = obj.tmsCopyText();
@@ -504,18 +552,64 @@ classdef View < handle
                 'PaperUnits', 'inches', 'PaperSize', pg, 'PaperPositionMode', 'manual', 'PaperPosition', [0 0 pg]);
             cl = onCleanup(@() close(f));
             if exist('theme', 'file') == 2, try theme(f, 'light'); catch, end, end
+            % SV, December 7, 2026: I added (1.4.0: TMS Binned and First 10 trains, the panels in a row for each session,
+            % the two summaries stacked at the right, as on screen)
+            if ~isempty(obj.TmsB)
+                [~, labs] = obj.tmsSetsAll();
+                nS = numel(labs); nD = numel(obj.TmsB.days);
+                tl = tiledlayout(f, 2 * nD, 2 * nS, 'TileSpacing', 'compact', 'Padding', 'compact');
+                title(tl, {obj.tmsSetsTitle(), obj.TmsB.note}, 'FontSize', 11, 'Interpreter', 'none');
+                obj.drawTmsSets(@(r, c) setsTile(tl, r, c, nS), true);
+                [~, ~, ext] = fileparts(file);
+                if strcmpi(ext, '.png'), print(f, file, '-dpng', '-r300'); else, print(f, file, '-dpdf', '-painters'); end
+                obj.Host.say(sprintf('Plot: saved %s', file));
+                return;
+            end
+            %
             % SV, December 5, 2026: I changed
             % if ~isempty(obj.Sess)
             % to this (the TMS Whole session page first: a trace and its 2-min bins for each session):
             if ~isempty(obj.TmsW)
                 W = obj.TmsW;
+                % SV, December 7, 2026: I changed
+                % tl = tiledlayout(f, numel(W.S), 3, 'TileSpacing', 'compact', 'Padding', 'compact');
+                % title(tl, {W.title, W.note}, 'FontSize', 11);
+                % obj.drawTmsWhole(@(r, c) wholeTile(tl, r, c), true);    % (the trace two tiles wide, the bins one)
+                % to this (First 10 trains: one trace per row across the page, until Sam picks where its numbers go):
+                % SV, December 10, 2026: I changed
+                % if W.first10
+                %     tl = tiledlayout(f, numel(W.S), 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+                %     title(tl, {W.title, W.note}, 'FontSize', 11);
+                %     obj.drawTmsWhole(@(r, c) nexttile(tl, r), true);
+                % else
+                %     tl = tiledlayout(f, numel(W.S), 3, 'TileSpacing', 'compact', 'Padding', 'compact');
+                %     title(tl, {W.title, W.note}, 'FontSize', 11);
+                %     obj.drawTmsWhole(@(r, c) wholeTile(tl, r, c), true);    % (the trace two tiles wide, the bins one)
+                % end
+                % to this (First 10 trains' page laid out as Whole session's, its chart at the right):
                 tl = tiledlayout(f, numel(W.S), 3, 'TileSpacing', 'compact', 'Padding', 'compact');
                 title(tl, {W.title, W.note}, 'FontSize', 11);
-                obj.drawTmsWhole(@(r, c) wholeTile(tl, r, c), true);    % (the trace two tiles wide, the bins one)
+                obj.drawTmsWhole(@(r, c) wholeTile(tl, r, c), true);        % (the trace two tiles wide, the chart one)
+                %
+                %
                 % SV, December 7, 2026: I added (the baseline strips in the events' look, once the page is laid out)
                 kids = findobj(tl.Children, 'flat', 'Type', 'axes');
                 tile = arrayfun(@(a) a.Layout.Tile, kids);
-                wholeStrips(kids(mod(tile - 1, 3) == 0), W.blWin / 60, false);
+                % SV, December 7, 2026: I changed
+                % wholeStrips(kids(mod(tile - 1, 3) == 0), W.blWin / 60, false);
+                % to this (+ First 10 trains: every tile is a trace, in s):
+                % SV, December 10, 2026: I changed
+                % if W.first10
+                %     wholeStrips(kids, W.blWin / W.xDiv, false);
+                % else
+                %     wholeStrips(kids(mod(tile - 1, 3) == 0), W.blWin / W.xDiv, false);
+                % end
+                % to this (First 10 trains' page has the same tiles as Whole session's; + its pulse lines):
+                trace = kids(mod(tile - 1, 3) == 0);
+                wholeStrips(trace, W.blWin / W.xDiv, false);
+                if W.first10, placePulses(trace); end
+                %
+                %
                 %
             elseif ~isempty(obj.Sess)
             %
@@ -578,6 +672,10 @@ classdef View < handle
                 end
                 %
             end
+            % SV, December 7, 2026: I added (the page title as written: TeX made the "_p" of TmsSham_photometry, and of
+            % mice like SDIG_03, a subscript on saved pages; found on the SDIG TMS day, 1.4.0)
+            tl.Title.Interpreter = 'none';
+            %
             [~, ~, ext] = fileparts(file);
             if strcmpi(ext, '.png'), print(f, file, '-dpng', '-r300'); else, print(f, file, '-dpdf', '-painters'); end
             obj.Host.say(sprintf('Plot: saved %s', file));
@@ -589,8 +687,22 @@ classdef View < handle
             % if ~isempty(obj.Sess)
             % to this (+ the TMS plots' names):
             if ~obj.hasPlot(), return; end
-            if ~isempty(obj.TmsW)
-                name = sprintf('Photometry_TMS_WholeSession_%s.pdf', regexprep(obj.TmsW.day, '[^A-Za-z0-9_-]+', ''));
+            % SV, December 7, 2026: I changed
+            % if ~isempty(obj.TmsW)
+            % to this (+ TMS Binned and First 10 trains, 1.4.0):
+            if ~isempty(obj.TmsB)
+                kinds = struct('binned', sprintf('Binned%gmin', obj.BinMin), 'first', 'First10');
+                name = sprintf('Photometry_TMS_%s_%s.pdf', kinds.(obj.TmsB.kind), ...
+                    regexprep(obj.TmsB.tmsDay, '[^A-Za-z0-9_-]+', ''));
+            elseif ~isempty(obj.TmsW)
+            %
+                % SV, December 7, 2026: I changed
+                % name = sprintf('Photometry_TMS_WholeSession_%s.pdf', regexprep(obj.TmsW.day, '[^A-Za-z0-9_-]+', ''));
+                % to this (+ First 10 trains, drawn by the same code since Sam's "more like the whole session Plot"):
+                kind = 'WholeSession';
+                if obj.TmsW.first10, kind = 'First10'; end
+                name = sprintf('Photometry_TMS_%s_%s.pdf', kind, regexprep(obj.TmsW.day, '[^A-Za-z0-9_-]+', ''));
+                %
             elseif ~isempty(obj.Res) && isfield(obj.Res, 'isTms')
                 name = sprintf('Photometry_TMS_Train_%s.pdf', regexprep(obj.Res.tmsDay, '[^A-Za-z0-9_-]+', ''));
             elseif ~isempty(obj.Sess)
@@ -610,7 +722,11 @@ classdef View < handle
             % SV, December 5, 2026: I changed
             % has = ~isempty(obj.Res) || ~isempty(obj.Sess);
             % to this (+ the TMS Whole session plot):
-            has = ~isempty(obj.Res) || ~isempty(obj.Sess) || ~isempty(obj.TmsW);
+            % SV, December 7, 2026: I changed
+            % has = ~isempty(obj.Res) || ~isempty(obj.Sess) || ~isempty(obj.TmsW);
+            % to this (+ TMS Binned and First 10 trains, 1.4.0):
+            has = ~isempty(obj.Res) || ~isempty(obj.Sess) || ~isempty(obj.TmsW) || ~isempty(obj.TmsB);
+            %
             %
         end
 
@@ -677,6 +793,50 @@ classdef View < handle
             box = uipanel(g, 'BorderType', 'none');
             dd.ValueChangedFcn = @(s, ~) fillTrials(r, where{s.Value}, box);
             fillTrials(r, where{k}, box);
+        end
+        %
+
+        % SV, December 7, 2026: I added the three methods below (1.4.0, TMS Binned and First 10 trains; public, so the
+        % checks read the same panels and numbers the view draws)
+        function t = tmsSetsTitle(obj)
+            % the head line, with the Bins and Measure menus as they are now
+            B = obj.TmsB;
+            what = 'First 10 trains';
+            % SV, December 10, 2026: I changed
+            % if strcmp(B.kind, 'binned'), what = sprintf('Binned, %g-min bins', obj.BinMin); end
+            % to this (Sam: "for the binned tab, call it TMS train binned"; the line starts with "TMS "):
+            if strcmp(B.kind, 'binned'), what = sprintf('Train binned, %g-min bins', obj.BinMin); end
+            %
+            t = strjoin({['TMS ' lower(what)], measureName(obj.Measure), B.chanName, B.tmsDay}, '  ·  ');
+        end
+
+        function [S, labs] = tmsSetsAll(obj)
+            % each mouse's panels for the Bins menu now (S{d}{i}{s}: indices into its trains), and the panels' names,
+            % the longest list among the mice (a mouse whose trains stop earlier has its last panels empty)
+            B = obj.TmsB;
+            S = cell(1, numel(B.days)); labs = {};
+            for d = 1:numel(B.days)
+                C = B.cell{d};
+                S{d} = cell(1, numel(C));
+                for i = 1:numel(C)
+                    [S{d}{i}, l] = fphot.tms_sets(C(i).trains, B.kind, obj.BinMin);
+                    if numel(l) > numel(labs), labs = l; end
+                end
+            end
+        end
+
+        function V = tmsSetsValues(obj, d, k, S, nS)
+            % session d, window k (1 = AUC, 2 = AUC 2): each mouse's number by the Measure menu in each panel (mice x nS)
+            B = obj.TmsB; C = B.cell{d}; w = B.w;
+            win = w.auc;
+            if k == 2, win = w.auc2; end
+            V = NaN(numel(C), nS);
+            for i = 1:numel(C)
+                for s = 1:min(nS, numel(S{d}{i}))
+                    idx = S{d}{i}{s};
+                    if ~isempty(idx), V(i, s) = fphot.tms_measure(C(i).Z(idx, :), w.pre, w.post, win, obj.Measure); end
+                end
+            end
         end
         %
     end
@@ -842,6 +1002,35 @@ classdef View < handle
                 'ValueChangedFcn', @(s, ~) obj.toggleNumbers(s.Value));
             %
             obj.U.note = uilabel(ctl, 'Text', '', 'FontAngle', 'italic', 'FontColor', muted);
+            % SV, December 7, 2026: I added (1.4.0: the Measure and Bins menus, in the cells of Tones and When, which do
+            % nothing for the TMS events; syncControls shows one pair or the other. Sam's pick T2, Measure for every
+            % bar, and "be able to change the bins ... 1min, 2min, 5min")
+            obj.U.measureLbl = uilabel(ctl, 'Text', 'Measure', 'FontWeight', 'bold', 'HorizontalAlignment', 'right', ...
+                'Visible', 'off');
+            obj.U.measure = uidropdown(ctl, 'Items', obj.MeasureText, 'ItemsData', obj.MeasureValue, 'Value', 'auc', ...
+                'Visible', 'off', 'Tooltip', ['What each bar and dot shows for the AUC and AUC 2 windows: the area, ' ...
+                'or the highest or lowest point of the mouse''s mean trace, or the area below 0'], ...
+                'ValueChangedFcn', @(s, ~) obj.setOption('measure', s.Value));
+            obj.U.binsLbl = uilabel(ctl, 'Text', 'Bins', 'FontWeight', 'bold', 'HorizontalAlignment', 'right', ...
+                'Visible', 'off');
+            obj.U.bins = uidropdown(ctl, 'Items', obj.BinText, 'ItemsData', obj.BinValue, 'Value', 2, 'Visible', 'off', ...
+                'Tooltip', 'Minutes of trains in each panel, from the first train', ...
+                'ValueChangedFcn', @(s, ~) obj.setOption('bins', s.Value));
+            cells = {obj.U.measureLbl, 2; obj.U.measure, 3; obj.U.binsLbl, 4; obj.U.bins, 5};
+            for k = 1:size(cells, 1), cells{k, 1}.Layout.Row = 1; cells{k, 1}.Layout.Column = cells{k, 2}; end
+            % SV, December 16, 2026: I added (Tone onset's Shock menu, Sam's pick A, in the cells of When, which does
+            % nothing for a tone event; syncControls shows one or the other)
+            obj.U.shockLbl = uilabel(ctl, 'Text', 'Shock', 'FontWeight', 'bold', 'HorizontalAlignment', 'right', ...
+                'Visible', 'off');
+            obj.U.shock = uidropdown(ctl, 'Items', obj.ShockText, 'ItemsData', obj.ShockValue, 'Value', 'all', ...
+                'Visible', 'off', 'Tooltip', ['Only the tones the mouse was shocked on, or only the tones it avoided ' ...
+                '(the Shocks avoided call, with your shock review). Train and Retr days only'], ...
+                'ValueChangedFcn', @(s, ~) obj.setOption('shock', s.Value));
+            obj.U.shockLbl.Layout.Row = 1; obj.U.shockLbl.Layout.Column = 4;
+            obj.U.shock.Layout.Row = 1; obj.U.shock.Layout.Column = 5;
+            %
+            ctl.RowHeight = {'1x'};
+            %
             obj.U.found = uilabel(rg, 'Text', '', 'FontColor', muted);
             obj.U.plotArea = uipanel(rg, 'BorderType', 'none');
             % SV, December 4, 2026: I added (the numbers panel, the Behavior view's look: which table, Copy, its
@@ -972,6 +1161,34 @@ classdef View < handle
             end
             obj.baseRowLook(isTW);
             %
+            % SV, December 7, 2026: I added (First 10 trains is one trace like Whole session: no Trace row and no Y
+            % axis boxes, as Whole session; its Baseline, AUC, and AUC 2 rows are its own)
+            if strcmp(it.id, 'tms_first')
+                u.pre.Enable = 'off'; u.post.Enable = 'off';
+                obj.U.yMin.Enable = 'off'; obj.U.yMax.Enable = 'off';
+            end
+            %
+            % SV, December 7, 2026: I added (1.4.0: Measure in place of Tones for TMS train, Binned, and First 10 trains;
+            % Bins in place of When for Binned; the first column widens for the word Measure)
+            hasM = any(strcmp(it.id, {'tms_train', 'tms_binned', 'tms_first'}));
+            hasB = strcmp(it.id, 'tms_binned');
+            ctlGrid = obj.U.tones.Parent;
+            tLbl = findobj(ctlGrid, 'Type', 'uilabel', 'Text', 'Tones');
+            wLbl = findobj(ctlGrid, 'Type', 'uilabel', 'Text', 'When');
+            set([obj.U.tones; tLbl(:)], 'Visible', onoff{1 + ~hasM});
+            set([obj.U.measure, obj.U.measureLbl], 'Visible', onoff{1 + hasM});
+            set([obj.U.when; wLbl(:)], 'Visible', onoff{1 + ~hasB});
+            set([obj.U.bins, obj.U.binsLbl], 'Visible', onoff{1 + hasB});
+            % SV, December 16, 2026: I added (Tone onset: the Shock menu in place of When)
+            hasS = strcmp(it.id, 'tone_platform');
+            if hasS, set([obj.U.when; wLbl(:)], 'Visible', 'off'); end
+            set([obj.U.shock, obj.U.shockLbl], 'Visible', onoff{1 + hasS});
+            if isfield(w, 'shock'), obj.U.shock.Value = w.shock; end
+            %
+            if hasM, ctlGrid.ColumnWidth{2} = 60; else, ctlGrid.ColumnWidth{2} = 46; end
+            obj.U.measure.Value = obj.Measure;
+            obj.U.bins.Value = obj.BinMin;
+            %
             hasA2 = ~isempty(it.auc2) && isfield(w, 'auc2') && ~isempty(w.auc2);
             if hasA2, u.c0.Value = w.auc2(1); u.c1.Value = w.auc2(2); end
             u.c0.Enable = onoff{1 + hasA2}; u.c1.Enable = onoff{1 + hasA2};
@@ -1028,10 +1245,19 @@ classdef View < handle
             wg.ColumnWidth = {labW, bw, bw, tickW, bw, bw};
         end
 
-        function b = tmsBaseSpec(obj)
+        % SV, December 7, 2026: I changed
+        % function b = tmsBaseSpec(obj)
+        % to this (+ First 10 trains, which has its own Baseline row; Whole session's when no id is given):
+        function b = tmsBaseSpec(obj, id)
+        %
             % the TMS Whole session's baseline as fphot.tms_whole takes it: v8's number when it is one window ending
             % at the first train (so v8's words stay), else the window(s) in s from the first train
-            w = obj.Win('tms_session');
+            % SV, December 7, 2026: I changed
+            % w = obj.Win('tms_session');
+            % to this:
+            if nargin < 2, id = 'tms_session'; end
+            w = obj.Win(id);
+            %
             b1 = sort(w.base);
             if isfield(w, 'base2On') && w.base2On
                 b = struct('win', [b1; sort(w.base2)]);
@@ -1226,6 +1452,13 @@ classdef View < handle
                 days = days(~startsWith(lower(days), 'hab'));
                 note = 'Habituation days are left out (no shocks to avoid).';
             end
+            % SV, December 16, 2026: I added (Tone onset with Shocked or Avoided picked: Hab days have no shocks)
+            shockPick = isfield(w, 'shock') && strcmp(it.id, 'tone_platform') && ~strcmp(w.shock, 'all');
+            if shockPick && any(startsWith(lower(days), 'hab'))
+                days = days(~startsWith(lower(days), 'hab'));
+                note = 'Habituation days are left out (no shocks to avoid).';
+            end
+            %
             if isempty(days)
                 obj.Res = []; obj.Sess = [];
                 if isempty(note)
@@ -1238,6 +1471,7 @@ classdef View < handle
             mice = obj.Host.mice();
             tonesNum = toneNumbers(obj.Tones);
             prm = struct('pre', w.pre, 'post', w.post, 'tones', tonesNum, 'when', w.when, 'minBout', w.minBout);
+            if shockPick, prm.shock = w.shock; end          % SV, December 16, 2026: I added (Tone onset's Shock menu)
             % SV, December 4, 2026: I changed
             % nS = numel(it.rows);
             % to this (Sam, 2026-12-04, "pool tone1-3 and iti1-3 in one plot ... show platform and reward ROIs at the
@@ -1261,6 +1495,12 @@ classdef View < handle
             %
             cellData = cell(nS, numel(days));
             keepDay = false(1, numel(days));
+            % SV, December 16, 2026: I added (Sam, on the Shocked vs avoided plots: "we need to be more clear about
+            % tone onset and shock. this is how i previously plotted the data", with his old slide's two dashed lines.
+            % The shock's place in a tone-aligned trace comes from the session itself, cs_dur - us_dur to cs_dur, per
+            % day, so a day with another tone length marks its own)
+            shockAt = NaN(numel(days), 2);
+            %
             nDone = 0;
             tShown = tic;
             nAll = 0;                                   % sessions to do, for "12 of 45" (a first read takes ~0.6 s each)
@@ -1275,6 +1515,12 @@ classdef View < handle
                 for i = 1:numel(runs)
                     S = runs(i);
                     if ~ismember(S.mouse, mice) || ~isKey(obj.M.bySession, S.folder), continue; end
+                    % SV, December 16, 2026: I added (where the shock sits in this day's tones, for the markers)
+                    if isnan(shockAt(d, 1)) && isfield(S, 'csDur') && isfield(S, 'usDur') && ...
+                            isfinite(S.csDur) && isfinite(S.usDur) && S.usDur > 0 && ~isempty(S.shocks)
+                        shockAt(d, :) = [S.csDur - S.usDur, S.csDur];
+                    end
+                    %
                     nDone = nDone + 1;
                     % the status line at most 4 times a second: R2026a's window refresh cost ~0.1 s each, 4 s of a
                     % 5.8 s Calculate when it came after every one of 45 sessions (speed_phot_view, 2026-12-02)
@@ -1352,6 +1598,11 @@ classdef View < handle
             r.icons = icons; r.habOnly = habOnly;
             %
             r.cell = cellData(:, keepDay);
+            % SV, December 16, 2026: I added (the shock markers, Sam 2026-12-16: one pair per day kept, [] on a day
+            % with no shock. Only a tone event is aligned so that the shock has a fixed place in the trace)
+            r.shockAt = shockAt(keepDay, :);
+            if ~it.tones, r.shockAt = NaN(nnz(keepDay), 2); end
+            %
             r.groups = groups; r.groupNames = gNames; r.colours = gCol;
             r.tonesText = obj.TonesText{strcmp(obj.TonesValue, obj.Tones)};
             r.whenText = '';
@@ -1365,6 +1616,9 @@ classdef View < handle
             if it.tones || ~strcmp(w.when, 'whole_session') || splitByTones(it.id), parts{end + 1} = r.tonesText; end
             %
             if ~isempty(r.whenText), parts{end + 1} = lower(r.whenText); end
+            % SV, December 16, 2026: I added (Tone onset's Shock menu, named in the title and on the saved page)
+            if shockPick, parts{end + 1} = [lower(obj.ShockText{strcmp(obj.ShockValue, w.shock)}) ' tones only']; end
+            %
             r.title = strjoin(parts, '  ·  ');
             r.note = note;
             % SV, December 4, 2026: I added (Hab only: the banner, in the note's place, as the Behavior view's)
@@ -1375,6 +1629,10 @@ classdef View < handle
             %
             obj.Res = r;
             obj.Sess = [];
+            % SV, December 7, 2026: I added (redraw draws a TMS result first, so a PMA event calculated after the TMS
+            % Whole session stayed hidden behind it; found while adding Binned, 1.4.0)
+            obj.TmsW = []; obj.TmsB = [];
+            %
             obj.redraw();
         end
 
@@ -1425,6 +1683,7 @@ classdef View < handle
             %
             obj.Sess = s;
             obj.Res = [];
+            obj.TmsW = []; obj.TmsB = [];                % SV, December 7, 2026: I added (as calcEvents, 1.4.0)
             obj.Host.status(obj.foundLine());
             obj.redraw();
         end
@@ -1467,7 +1726,11 @@ classdef View < handle
         function calcTms(obj)
             D = obj.tmsDayInfo();
             if isempty(D)
-                obj.Res = []; obj.TmsW = [];
+                % SV, December 7, 2026: I changed
+                % obj.Res = []; obj.TmsW = [];
+                % to this (+ TMS Binned and First 10 trains, 1.4.0):
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                %
                 % SV, December 7, 2026: I changed
                 % obj.clearPlots('No TMS day folder with recordings here (a folder whose name starts with TMS).');
                 % to this (TMS anywhere in the name since 1.2.0):
@@ -1521,7 +1784,11 @@ classdef View < handle
             obj.Notes = unique(obj.Notes, 'stable');
             obj.Host.status(obj.foundLine());
             if ~any(keepDay)
-                obj.Res = []; obj.TmsW = [];
+                % SV, December 7, 2026: I changed
+                % obj.Res = []; obj.TmsW = [];
+                % to this (+ TMS Binned and First 10 trains, 1.4.0):
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                %
                 obj.clearPlots('No TMS trains in the recordings of the mice ticked (Notes says why).');
                 return;
             end
@@ -1536,6 +1803,7 @@ classdef View < handle
             r.isTms = true; r.tmsDay = D.name;
             r.pulses = unique(round(pulses * 1000) / 1000);
             obj.Res = r; obj.Sess = []; obj.TmsW = [];
+            obj.TmsB = [];                               % SV, December 7, 2026: I added (1.4.0)
             obj.redraw();
         end
 
@@ -1560,7 +1828,11 @@ classdef View < handle
             % across mice on one time grid (0.05 s), and the AUC of that baseline and of each 2-min bin
             D = obj.tmsDayInfo();
             if isempty(D)
-                obj.Res = []; obj.TmsW = [];
+                % SV, December 7, 2026: I changed
+                % obj.Res = []; obj.TmsW = [];
+                % to this (+ TMS Binned and First 10 trains, 1.4.0):
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                %
                 % SV, December 7, 2026: I changed
                 % obj.clearPlots('No TMS day folder with recordings here (a folder whose name starts with TMS).');
                 % to this (TMS anywhere in the name since 1.2.0):
@@ -1577,9 +1849,20 @@ classdef View < handle
             blSec = obj.tmsBaseSpec(); binMin = 0:2:10; smoothSec = 0.2; prePad = 30; step = 0.05;   % v8's numbers
             %
             %
+            % SV, December 7, 2026: I added (First 10 trains, Sam: "Don't they all come right after each other so they
+            % can all go on one plot and a longer baseline at the beginning?": the same trace, z-scored to its own
+            % Baseline row, cut to 5 s before the baseline through the 10th train's windows)
+            first10 = strcmp(obj.EventId, 'tms_first');
+            nFirst = 10;
+            if first10
+                blSec = obj.tmsBaseSpec('tms_first');
+                wF = obj.Win('tms_first');
+            end
+            %
             [B, ~, picks] = obj.tmsBlocksToDo(D);
             labels = D.labels;
             per = cell(1, numel(labels));
+            pulses = [];                                 % SV, December 10, 2026: I added (First 10 trains' pulse lines)
             tShown = tic;
             for k = 1:numel(B)
                 b = B(k);
@@ -1603,6 +1886,7 @@ classdef View < handle
                         'trains ignored'], D.name, b.mouse, b.label, W.nDropped);
                 end
                 e = struct('mouse', b.mouse, 'group', obj.tmsGroup(b.mouse, picks), 'groupName', '', 'W', W);
+                pulses = [pulses; T.pulseRel(:)]; %#ok<AGROW>   % SV, December 10, 2026: I added
                 d = find(strcmp(labels, b.label), 1);
                 if isempty(per{d}), per{d} = e; else, per{d}(end + 1) = e; end
             end
@@ -1610,14 +1894,23 @@ classdef View < handle
             obj.Host.status(obj.foundLine());
             keep = ~cellfun(@isempty, per);
             if ~any(keep)
-                obj.Res = []; obj.TmsW = [];
+                % SV, December 7, 2026: I changed
+                % obj.Res = []; obj.TmsW = [];
+                % to this (+ TMS Binned and First 10 trains, 1.4.0):
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                %
                 obj.clearPlots('No whole sessions to plot (Notes says why).');
                 return;
             end
             g = obj.tmsGroups(per(keep));
             per = g.cell;
             labels = labels(keep);
-            S = struct('label', {}, 'mice', {}, 'groups', {}, 'tGrid', {}, 'traces', {}, 'onsets', {}, 'auc', {});
+            % SV, December 7, 2026: I changed
+            % S = struct('label', {}, 'mice', {}, 'groups', {}, 'tGrid', {}, 'traces', {}, 'onsets', {}, 'auc', {});
+            % to this (+ vals, First 10 trains' numbers for each train, by window and measure; [] for Whole session):
+            S = struct('label', {}, 'mice', {}, 'groups', {}, 'tGrid', {}, 'traces', {}, 'onsets', {}, 'auc', {}, ...
+                'vals', {});
+            %
             for d = 1:numel(per)
                 P = per{d};
                 % SV, December 7, 2026: I changed
@@ -1651,15 +1944,38 @@ classdef View < handle
                     t0 = max(min(bw(:, 1)) - prePad, tFirst);
                 end
                 %
+                % SV, December 7, 2026: I added (First 10 trains: from 5 s before its baseline, or before the first
+                % train if the baseline comes later, to the end of the 10th train's later window)
+                if first10
+                    t0 = -5;
+                    if ~P(1).W.blWhole, t0 = min(min(P(1).W.blWin(:, 1)), 0) - 5; end
+                    t0 = max(t0, tFirst);
+                    lastOn = max(arrayfun(@(p) p.W.onsets(min(nFirst, numel(p.W.onsets))), P));
+                    tEnd = min(tLast, lastOn + max([wF.auc(2), wF.auc2(2)]) + 1);
+                end
+                %
                 tGrid = t0:step:tEnd;
                 %
                 X = NaN(numel(P), numel(tGrid));
                 for i = 1:numel(P), X(i, :) = interp1(P(i).W.t, P(i).W.z, tGrid, 'linear'); end
                 on = NaN(numel(P), max(arrayfun(@(p) numel(p.W.onsets), P)));
                 for i = 1:numel(P), on(i, 1:numel(P(i).W.onsets)) = P(i).W.onsets; end
+                % SV, December 7, 2026: I changed
+                % S(d) = struct('label', labels{d}, 'mice', {{P.mouse}}, 'groups', {{P.group}}, 'tGrid', tGrid, ...
+                %     'traces', X, 'onsets', median(on, 1, 'omitnan'), 'auc', cell2mat(arrayfun(@(p) p.W.auc, P(:), ...
+                %     'UniformOutput', false)));
+                % to this (+ vals; First 10 trains: its first ten onsets, and auc = each train's AUC):
+                aucs = cell2mat(arrayfun(@(p) p.W.auc, P(:), 'UniformOutput', false));
+                onM = median(on, 1, 'omitnan');
+                vals = [];
+                if first10
+                    vals = firstTrainValues(P, nFirst, {wF.auc, wF.auc2});
+                    aucs = vals(1).auc;
+                    onM = onM(1:min(nFirst, numel(onM)));
+                end
                 S(d) = struct('label', labels{d}, 'mice', {{P.mouse}}, 'groups', {{P.group}}, 'tGrid', tGrid, ...
-                    'traces', X, 'onsets', median(on, 1, 'omitnan'), 'auc', cell2mat(arrayfun(@(p) p.W.auc, P(:), ...
-                    'UniformOutput', false)));
+                    'traces', X, 'onsets', onM, 'auc', aucs, 'vals', vals);
+                %
             end
             chanName = '465';
             if obj.Chan == 2, chanName = '560'; end
@@ -1670,19 +1986,65 @@ classdef View < handle
             %     'note', sprintf('z-scored to the %g s before each recording''s first train; AUC of that baseline and of each 2-min bin', blSec));
             % to this (+ the baseline's windows for the strips, blWin, and its words, blText; v8's note unchanged):
             [blWin, blText] = tmsBaseText(blSec, per{1}(1).W, S(1).tGrid);
+            % SV, December 7, 2026: I changed
+            % W = struct('day', D.name, 'S', S, 'binLabels', {per{1}(1).W.binLabels}, 'groups', {g.groups}, ...
+            %     'groupNames', {g.groupNames}, 'colours', g.colours, 'blWin', blWin, 'blText', blText, ...
+            %     'title', strjoin({'TMS whole session', chanName, D.name}, '  ·  '), ...
+            %     'note', sprintf('z-scored to %s; AUC of that baseline and of each 2-min bin', blText));
+            % to this (+ first10, xDiv = the x axis's unit in s, and w = First 10 trains' two windows):
             W = struct('day', D.name, 'S', S, 'binLabels', {per{1}(1).W.binLabels}, 'groups', {g.groups}, ...
                 'groupNames', {g.groupNames}, 'colours', g.colours, 'blWin', blWin, 'blText', blText, ...
                 'title', strjoin({'TMS whole session', chanName, D.name}, '  ·  '), ...
-                'note', sprintf('z-scored to %s; AUC of that baseline and of each 2-min bin', blText));
+                'note', sprintf('z-scored to %s; AUC of that baseline and of each 2-min bin', blText), ...
+                'first10', first10, 'xDiv', 60, 'w', [], 'trainDur', NaN);
+            % SV, December 10, 2026: I added (First 10 trains' pulse lines: every mouse's pulses, s from their train's
+            % start, pooled as TMS train pools them)
+            W.pulses = unique(round(pulses * 1000) / 1000);
+            %
+            if first10
+                W.binLabels = arrayfun(@(k) sprintf('Train %d', k), 1:nFirst, 'UniformOutput', false);
+                W.xDiv = 1;
+                durs = cellfun(@(P) arrayfun(@(p) p.W.trainDur, P), per, 'UniformOutput', false);
+                W.trainDur = median([durs{:}], 'omitnan');
+                W.w = struct('auc', wF.auc, 'auc2', wF.auc2);
+                W.title = strjoin({'TMS first 10 trains', chanName, D.name}, '  ·  ');
+                W.note = sprintf('z-scored to %s. Each train''s AUC %g-%g s and AUC 2 %g-%g s are taken on this trace', ...
+                    blText, wF.auc, wF.auc2);
+            end
+            %
             %
             if isempty(picks), W.note = [W.note '. Tick the TMS mice on the left to split TMS and Sham.']; end
             obj.TmsW = W; obj.Res = []; obj.Sess = [];
+            obj.TmsB = [];                               % SV, December 7, 2026: I added (1.4.0)
             obj.redraw();
         end
 
         function txt = tmsCopyText(obj)
             % the TMS plot's numbers, tab separated: each mouse's AUCs by session (TMS train) or by 2-min bin (Whole
             % session)
+            % SV, December 7, 2026: I added (First 10 trains: each mouse's number for each train, both windows, the
+            % Measure menu's number)
+            if ~isempty(obj.TmsW) && obj.TmsW.first10
+                W = obj.TmsW;
+                [mName, unit] = measureName(obj.Measure);
+                txt = sprintf('%s\n%s\nsession\tgroup\tmouse\twindow\t%s\n', W.title, W.note, ...
+                    strjoin(W.binLabels, sprintf('\t')));
+                for d = 1:numel(W.S)
+                    for kw = 1:2
+                        win = W.w.auc;
+                        if kw == 2, win = W.w.auc2; end
+                        wTxt = sprintf('%s %g to %g s (%s)', mName, win, unit);
+                        V = W.S(d).vals(kw).(obj.Measure);
+                        for i = 1:numel(W.S(d).mice)
+                            g = W.groupNames{strcmp(W.groups, W.S(d).groups{i})};
+                            txt = [txt, sprintf('%s\t%s\t%s\t%s%s\n', W.S(d).label, g, W.S(d).mice{i}, wTxt, ...
+                                sprintf('\t%.4f', V(i, :)))]; %#ok<AGROW>
+                        end
+                    end
+                end
+                return;
+            end
+            %
             if ~isempty(obj.TmsW)
                 W = obj.TmsW;
                 txt = sprintf('%s\n%s\nsession\tgroup\tmouse\t%s\n', W.title, W.note, strjoin(W.binLabels, sprintf('\t')));
@@ -1699,13 +2061,260 @@ classdef View < handle
             txt = sprintf(['%s\tTRANGE %g to %g s\tbaseline %g to %g s\n' ...
                 'session\tgroup\tmouse\ttrains\tAUC %g to %g s (mean of trains, z*s)\tAUC %g to %g s (mean of trains, z*s)\t' ...
                 'peak z\tpeak time (s)\n'], r.title, -r.w.pre, r.w.post, r.w.base, r.w.auc, r.w.auc2);
+            % SV, December 7, 2026: I changed
+            % for d = 1:numel(r.days)
+            %     C = r.cell{1, d};
+            %     for i = 1:numel(C)
+            %         txt = [txt, sprintf('%s\t%s\t%s\t%d\t%.4f\t%.4f\t%.4f\t%.3f\n', r.days{d}, C(i).groupName, ...
+            %             C(i).mouse, C(i).a.n, C(i).a.meanOfTrials, C(i).a2.meanOfTrials, C(i).a.peak, C(i).a.peakTime)]; %#ok<AGROW>
+            %     end
+            % end
+            % to this (1.4.0: with Peak, Trough, or Area below 0 in the Measure menu, two more columns, that number for
+            % each window; the columns before are unchanged):
+            m = obj.Measure;
+            if ~strcmp(m, 'auc')
+                [mName, unit] = measureName(m);
+                txt = regexprep(txt, '\n$', sprintf('\t%s %g to %g s (%s)\t%s %g to %g s (%s)\n', mName, r.w.auc, unit, ...
+                    mName, r.w.auc2, unit));
+            end
             for d = 1:numel(r.days)
                 C = r.cell{1, d};
                 for i = 1:numel(C)
-                    txt = [txt, sprintf('%s\t%s\t%s\t%d\t%.4f\t%.4f\t%.4f\t%.3f\n', r.days{d}, C(i).groupName, ...
+                    txt = [txt, sprintf('%s\t%s\t%s\t%d\t%.4f\t%.4f\t%.4f\t%.3f', r.days{d}, C(i).groupName, ...
                         C(i).mouse, C(i).a.n, C(i).a.meanOfTrials, C(i).a2.meanOfTrials, C(i).a.peak, C(i).a.peakTime)]; %#ok<AGROW>
+                    if ~strcmp(m, 'auc')
+                        txt = [txt, sprintf('\t%.4f\t%.4f', fphot.tms_measure(C(i).Z, r.w.pre, r.w.post, r.w.auc, m), ...
+                            fphot.tms_measure(C(i).Z, r.w.pre, r.w.post, r.w.auc2, m))]; %#ok<AGROW>
+                    end
+                    txt = [txt, newline]; %#ok<AGROW>
                 end
             end
+            %
+        end
+        %
+
+        % SV, December 7, 2026: I added the methods below (1.4.0, TMS Binned and First 10 trains; Sam: "Yes, A, but I
+        % want to be able to change the bins, so just call it binned. You can do 1min, 2min, 5min bins", option A of
+        % tms_new_metrics_where_mockups_A-C, and T2, the Measure menu)
+        function calcTmsSets(obj)
+            % each mouse's trains exactly as TMS train has them (each z-scored to its own baseline), kept whole, so
+            % the Bins and Measure menus only redraw (tmsSetsAll groups the trains, drawTmsSets draws)
+            D = obj.tmsDayInfo();
+            if isempty(D)
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                obj.clearPlots('No TMS day folder with recordings here (a folder with TMS in its name).');
+                return;
+            end
+            L = fphot.event_list('tms');
+            it = L(strcmp({L.id}, obj.EventId));
+            w = obj.Win(obj.EventId);
+            [Bk, ~, picks] = obj.tmsBlocksToDo(D);
+            labels = D.labels;
+            cellData = cell(1, numel(labels));
+            pulses = [];                                 % SV, December 10, 2026: I added (the panels' pulse lines)
+            tShown = tic;
+            for k = 1:numel(Bk)
+                b = Bk(k);
+                if k == 1 || toc(tShown) > 0.25
+                    obj.Host.status(sprintf('Photometry TMS: %d of %d  %s  %s %s', k, numel(Bk), char(183), b.label, b.mouse));
+                    drawnow limitrate;
+                    tShown = tic;
+                end
+                try
+                    T = obj.tmsFor(b.folder);
+                    sig = T.corrected;
+                    if obj.Chan == 2
+                        if isempty(T.corrected2), error('fphot:chan', 'no 560 signal in this recording'); end
+                        sig = T.corrected2;
+                    end
+                    % the trains with room for the trace window, the ones fphot.tms_trials keeps, so row k of Z is
+                    % train k of on
+                    on = T.trains(:)';
+                    oi = round(on * T.fs) + 1;
+                    on = on(oi - round(w.pre * T.fs) >= 1 & oi + round(w.post * T.fs) <= numel(sig));
+                    Z = fphot.tms_trials(sig, T.fs, on, w.pre, w.post, w.base);
+                    if isempty(Z), error('fphot:tms', 'no train has room for the trace window'); end
+                catch e
+                    obj.Notes{end + 1, 1} = sprintf('TMS %s %s %s: %s (left out)', D.name, b.mouse, b.label, e.message);
+                    continue;
+                end
+                [~, ~, nDrop] = fphot.tms_sets(on, 'first');
+                if nDrop > 0
+                    obj.Notes{end + 1, 1} = sprintf('TMS %s %s %s: %d lone pulse(s) before the regular trains ignored', ...
+                        D.name, b.mouse, b.label, nDrop);
+                end
+                c = struct('mouse', b.mouse, 'group', obj.tmsGroup(b.mouse, picks), 'groupName', '', 'Z', Z, ...
+                    'trains', on, 'nTrains', numel(T.trains));
+                pulses = [pulses; T.pulseRel(:)]; %#ok<AGROW>   % SV, December 10, 2026: I added
+                d = find(strcmp(labels, b.label), 1);
+                if isempty(cellData{d}), cellData{d} = c; else, cellData{d}(end + 1) = c; end
+            end
+            obj.Notes = unique(obj.Notes, 'stable');
+            obj.Host.status(obj.foundLine());
+            keep = ~cellfun(@isempty, cellData);
+            if ~any(keep)
+                obj.Res = []; obj.TmsW = []; obj.TmsB = [];
+                obj.clearPlots('No TMS trains in the recordings of the mice ticked (Notes says why).');
+                return;
+            end
+            r = obj.tmsGroups(cellData(keep));
+            kinds = struct('tms_binned', 'binned', 'tms_first', 'first');
+            r.kind = kinds.(obj.EventId); r.item = it; r.w = w; r.days = labels(keep); r.tmsDay = D.name;
+            % SV, December 10, 2026: I added (Sam: "put the blue lines denoting the pulse on each of those plots in the
+            % binned tab too": every mouse's pulses, pooled as TMS train pools them)
+            r.pulses = unique(round(pulses * 1000) / 1000);
+            %
+            r.chanName = '465';
+            if obj.Chan == 2, r.chanName = '560'; end
+            r.note = sprintf('Each train z-scored to %g to %g s before it, as in TMS train', -w.base(2), -w.base(1));
+            if w.base(2) > 0, r.note = sprintf('Each train z-scored to %g to %g s, as in TMS train', w.base); end
+            if isempty(picks), r.note = [r.note '. Tick the TMS mice on the left to split TMS and Sham.']; end
+            obj.TmsB = r; obj.Res = []; obj.Sess = []; obj.TmsW = [];
+            obj.redraw();
+        end
+
+
+        function drawTmsSets(obj, mk, forPrint)
+            % for each session (a row): a panel per bin or train, the group mean and SEM across mice of each mouse's
+            % mean of those trains (Show each mouse adds a thin line per mouse), then the Measure of the AUC and AUC 2
+            % windows across the panels, a dot per mouse and the group mean and SEM. One y range for every trace
+            % panel (the Y axis boxes, else the traces), one for each window's summaries
+            B = obj.TmsB; w = B.w; nD = numel(B.days); nG = numel(B.groups);
+            [S, labs] = obj.tmsSetsAll();
+            nS = numel(labs);
+            nW = 1 + (isfield(w, 'auc2') && ~isempty(w.auc2));
+            hl = obj.hostHighlight();
+            fs = 8 + forPrint;
+            aTr = gobjects(nD, nS); aSum = gobjects(nD, nW);
+            xLab = 'train';
+            if strcmp(B.kind, 'binned'), xLab = 'min from the first train'; end
+            for d = 1:nD
+                C = B.cell{d};
+                t = linspace(-w.pre, w.post, size(C(1).Z, 2));
+                for s = 1:nS
+                    a = mk(d, s); aTr(d, s) = a; hold(a, 'on');
+                    for g = 1:nG
+                        in = find(strcmp({C.group}, B.groups{g}));
+                        X = NaN(numel(in), numel(t));
+                        for q = 1:numel(in)
+                            i = in(q);
+                            if s <= numel(S{d}{i}) && ~isempty(S{d}{i}{s})
+                                X(q, :) = mean(C(i).Z(S{d}{i}{s}, :), 1, 'omitnan');
+                            end
+                        end
+                        ok = ~all(isnan(X), 2);
+                        X = X(ok, :); mv = {C(in(ok)).mouse};
+                        if isempty(X), continue; end
+                        col = B.colours(g, :);
+                        if obj.ShowMice
+                            for q = 1:size(X, 1)
+                                plot(a, t, X(q, :), 'Color', col + (1 - col) * 0.6, 'LineWidth', 0.5, 'HitTest', 'off');
+                            end
+                        end
+                        mu = mean(X, 1, 'omitnan');
+                        if size(X, 1) > 1
+                            se = std(X, 0, 1, 'omitnan') / sqrt(size(X, 1));
+                            fill(a, [t fliplr(t)], [mu + se, fliplr(mu - se)], col, 'FaceAlpha', 0.2, 'EdgeColor', 'none', ...
+                                'HitTest', 'off');
+                        end
+                        plot(a, t, mu, 'Color', col, 'LineWidth', 1.1, 'HitTest', 'off');
+                        if ~isempty(hl) && any(strcmp(mv, hl))
+                            plot(a, t, X(find(strcmp(mv, hl), 1), :), 'Color', HL_ORANGE, 'LineWidth', 1.2, ...
+                                'Tag', 'fphotHighlight');
+                        end
+                    end
+                    if d == 1, title(a, labs{s}, 'FontWeight', 'normal', 'FontSize', fs + 1); end
+                    if s == 1, ylabel(a, sprintf('%s   z', B.days{d}), 'FontSize', fs + 1); end
+                    if d == nD, xlabel(a, 's', 'FontSize', fs); end
+                    xlim(a, [-w.pre w.post]);
+                    a.XTick = unique([0 w.post]);                      % (the train's start and the end: -2 and 0 crowd)
+                    if d < nD && ~forPrint, a.XTickLabel = []; end
+                    a.FontSize = fs; a.TickDir = 'out'; box(a, 'off');
+                end
+                for k = 1:nW
+                    a = mk(d, nS + k); aSum(d, k) = a; hold(a, 'on');
+                    V = obj.tmsSetsValues(d, k, S, nS);
+                    for g = 1:nG
+                        in = strcmp({C.group}, B.groups{g});
+                        Vg = V(in, :); mv = {C(in).mouse};
+                        if isempty(Vg), continue; end
+                        col = B.colours(g, :);
+                        x = (1:nS) + (g - (nG + 1) / 2) * 0.18;
+                        for q = 1:size(Vg, 1)
+                            scatter(a, x, Vg(q, :), 10, 'MarkerEdgeColor', col, 'MarkerFaceColor', 'w', 'LineWidth', 0.7, ...
+                                'HitTest', 'off');
+                        end
+                        n = sum(isfinite(Vg), 1);
+                        mu = mean(Vg, 1, 'omitnan');
+                        se = std(Vg, 0, 1, 'omitnan') ./ sqrt(max(n, 1)); se(n < 2) = NaN;
+                        errorbar(a, x, mu, se, 'o-', 'Color', col, 'MarkerFaceColor', col, 'MarkerSize', 4, 'CapSize', 0, ...
+                            'LineWidth', 1, 'HitTest', 'off');
+                        if ~isempty(hl) && any(strcmp(mv, hl))
+                            scatter(a, x, Vg(find(strcmp(mv, hl), 1), :), 26, 'MarkerEdgeColor', HL_ORANGE, ...
+                                'MarkerFaceColor', HL_ORANGE, 'Tag', 'fphotHighlight');
+                        end
+                    end
+                    plot(a, [0.5 nS + 0.5], [0 0], 'Color', [0.6 0.6 0.6], 'HitTest', 'off');
+                    xlim(a, [0.5 nS + 0.5]);
+                    a.XTick = 1:nS; a.XTickLabel = regexprep(regexprep(labs, ' min$', ''), '^Train ', '');
+                    win = w.auc;
+                    if k == 2, win = w.auc2; end
+                    title(a, windowName(obj.Measure, k, win), 'FontWeight', 'normal', 'FontSize', fs);
+                    [mName, unit] = measureName(obj.Measure);
+                    ylabel(a, sprintf('%s (%s)', mName, unit), 'FontSize', fs);
+                    if d == nD && k == nW, xlabel(a, xLab, 'FontSize', fs); end
+                    a.FontSize = fs; a.TickDir = 'out'; box(a, 'off');
+                end
+            end
+            yb = obj.yFor(obj.EventId);
+            yl = cell2mat(arrayfun(@(h) ylim(h), aTr(:), 'UniformOutput', false));
+            lim = [min(yl(:, 1)) max(yl(:, 2))];
+            % SV, December 10, 2026: I added (room at the top for the pulse lines)
+            if isfield(B, 'pulses') && ~isempty(B.pulses), lim(2) = lim(2) + 0.08 * diff(lim); end
+            %
+            if isfinite(yb(1)), lim(1) = yb(1); end
+            if isfinite(yb(2)), lim(2) = yb(2); end
+            if lim(2) <= lim(1), lim = lim(1) + [-1 1]; end
+            for d = 1:nD
+                for s = 1:nS
+                    a = aTr(d, s);
+                    ylim(a, lim);
+                    plot(a, [0 0], lim, 'k:', 'HitTest', 'off');
+                    if s > 1, a.YTickLabel = []; end
+                end
+            end
+            % SV, December 10, 2026: I added (the pulses along the top of each panel, TMS train's blue lines)
+            if isfield(B, 'pulses'), notePulses(aTr, 0, B.pulses, 'TMS'); placePulses(aTr); end
+            %
+            for k = 1:nW
+                ys = cell2mat(arrayfun(@(h) ylim(h), aSum(:, k), 'UniformOutput', false));
+                for a = aSum(:, k)', ylim(a, [min(ys(:, 1)) max(ys(:, 2))]); end
+            end
+        end
+
+        function txt = tmsSetsCopyText(obj)
+            % Binned / First 10 trains, tab separated: for each window, every mouse's number in each panel by session
+            B = obj.TmsB;
+            [S, labs] = obj.tmsSetsAll();
+            nS = numel(labs);
+            nW = 1 + (isfield(B.w, 'auc2') && ~isempty(B.w.auc2));
+            txt = sprintf('%s\n%s\n', obj.tmsSetsTitle(), B.note);
+            for k = 1:nW
+                win = B.w.auc;
+                if k == 2, win = B.w.auc2; end
+                [~, unit] = measureName(obj.Measure);
+                txt = [txt, sprintf('\n%s (%s), from each mouse''s trains in each panel\nsession\tgroup\tmouse\t%s\n', ...
+                    windowName(obj.Measure, k, win), unit, strjoin(labs, sprintf('\t')))]; %#ok<AGROW>
+                for d = 1:numel(B.days)
+                    V = obj.tmsSetsValues(d, k, S, nS);
+                    C = B.cell{d};
+                    for i = 1:numel(C)
+                        txt = [txt, sprintf('%s\t%s\t%s%s\n', B.days{d}, C(i).groupName, C(i).mouse, ...
+                            sprintf('\t%.4f', V(i, :)))]; %#ok<AGROW>
+                    end
+                end
+            end
+            txt = regexprep(txt, '\tNaN(?=[\t\n])', '\t');           % (a panel the mouse has no train in: empty)
         end
         %
 
@@ -1730,9 +2339,36 @@ classdef View < handle
             % if ~isempty(obj.Sess)
             % to this (+ the TMS Whole session: a trace and its 2-min bins for each session, the head as for events):
             if ~obj.hasPlot(), return; end
-            if ~isempty(obj.TmsW)
+            % SV, December 7, 2026: I changed
+            % if ~isempty(obj.TmsW)
+            % to this (TMS Binned and First 10 trains first, 1.4.0: a row for each session, its panels, then the two
+            % windows' summaries; the head as for the other TMS plots):
+            if ~isempty(obj.TmsB)
+                B = obj.TmsB;
+                [~, labs] = obj.tmsSetsAll();
+                ax = obj.layout('tmsb', numel(B.days), numel(labs) + 2);
+                delete(obj.Lay.head.Children);
+                hg = obj.Lay.head;
+                hg.ColumnWidth = [{'fit'}, repmat({'fit'}, 1, numel(B.groups)), {'1x'}];
+                uilabel(hg, 'Text', obj.tmsSetsTitle(), 'FontWeight', 'bold', 'FontColor', [0.53 0.42 0.22]);
+                for g = 1:numel(B.groups)
+                    uilabel(hg, 'Text', sprintf('%s %s (n=%d)', char(9632), B.groupNames{g}, nMice(B, g)), ...
+                        'FontColor', B.colours(g, :));
+                end
+                uilabel(hg, 'Text', B.note, 'FontAngle', 'italic', 'FontColor', [0.42 0.45 0.50]);
+                obj.drawTmsSets(@(row, col) ax(row, col), false);
+            elseif ~isempty(obj.TmsW)
+            %
                 W = obj.TmsW;
+                % SV, December 7, 2026: I changed
+                % ax = obj.layout('tmsw', numel(W.S), 2);
+                % to this (First 10 trains: the trace only, the full width, until Sam picks where its numbers go):
+                % SV, December 10, 2026: I changed
+                % ax = obj.layout('tmsw', numel(W.S), 2 - W.first10);
+                % to this (First 10 trains has its chart of each train's AUC at the right, as Whole session):
                 ax = obj.layout('tmsw', numel(W.S), 2);
+                %
+                %
                 delete(obj.Lay.head.Children);
                 hg = obj.Lay.head;
                 hg.ColumnWidth = [{'fit'}, repmat({'fit'}, 1, numel(W.groups)), {'1x'}];
@@ -1744,7 +2380,12 @@ classdef View < handle
                 end
                 uilabel(hg, 'Text', W.note, 'FontAngle', 'italic', 'FontColor', [0.42 0.45 0.50]);
                 obj.drawTmsWhole(@(row, col) ax(row, col), false);
-                wholeStrips(ax(:, 1), W.blWin / 60, true);    % SV, December 7, 2026: I added (the events' strip look)
+                % SV, December 7, 2026: I changed
+                % wholeStrips(ax(:, 1), W.blWin / 60, true);    % SV, December 7, 2026: I added (the events' strip look)
+                % to this (First 10 trains in s):
+                wholeStrips(ax(:, 1), W.blWin / W.xDiv, true);
+                if W.first10, placePulses(ax(:, 1)); end     % SV, December 10, 2026: I added (the pulse lines)
+                %
             elseif ~isempty(obj.Sess)
             %
                 ax = obj.layout('sess', 4, 1);
@@ -1822,7 +2463,29 @@ classdef View < handle
             %     end
             % end
             % to this (+ TMS train's AUC 2, and the TMS Whole session's bins for each session):
-            if ~isempty(obj.TmsW)
+            % SV, December 7, 2026: I added (1.4.0: TMS Binned and First 10 trains, a table for each session and window)
+            if ~isempty(obj.TmsB)
+                B = obj.TmsB;
+                for d = 1:numel(B.days)
+                    items{end + 1} = sprintf('%s · %s', B.days{d}, windowName(obj.Measure, 1, B.w.auc)); %#ok<AGROW>
+                    if ~isempty(B.w.auc2)
+                        items{end + 1} = sprintf('%s · %s', B.days{d}, windowName(obj.Measure, 2, B.w.auc2)); %#ok<AGROW>
+                    end
+                end
+                return;
+            end
+            %
+            % SV, December 7, 2026: I changed
+            % if ~isempty(obj.TmsW)
+            % to this (First 10 trains: a table for each session and window, the Measure menu's number, each train):
+            if ~isempty(obj.TmsW) && obj.TmsW.first10
+                W = obj.TmsW;
+                for d = 1:numel(W.S)
+                    items{end + 1} = sprintf('%s · %s', W.S(d).label, windowName(obj.Measure, 1, W.w.auc)); %#ok<AGROW>
+                    items{end + 1} = sprintf('%s · %s', W.S(d).label, windowName(obj.Measure, 2, W.w.auc2)); %#ok<AGROW>
+                end
+            elseif ~isempty(obj.TmsW)
+            %
                 items = arrayfun(@(s) sprintf('%s · AUC per 2-min bin', s.label), obj.TmsW.S, 'UniformOutput', false);
             elseif ~isempty(obj.Sess)
                 items = {'Whole session · mean z in 2-min bins'};
@@ -1838,6 +2501,46 @@ classdef View < handle
 
         function [T, rows, cols, title, grp, fmt] = numbersFor(obj, k)
             % table k of numberItems: T mice x columns, their names and groups, the column names, a title, the format
+            % SV, December 7, 2026: I added (1.4.0: TMS Binned and First 10 trains, each mouse's number in each panel)
+            if ~isempty(obj.TmsB)
+                B = obj.TmsB;
+                nW = 1 + ~isempty(B.w.auc2);
+                d = ceil(k / nW); kw = mod(k - 1, nW) + 1;
+                [S, labs] = obj.tmsSetsAll();
+                T = obj.tmsSetsValues(d, kw, S, numel(labs));
+                C = B.cell{d};
+                rows = {C.mouse}; grp = {C.group}; cols = labs; fmt = '%.2f';
+                [~, gRank] = ismember(grp, B.groups);
+                [~, byName] = sort(rows);
+                pos = zeros(1, numel(rows)); pos(byName) = 1:numel(rows);
+                [~, o] = sortrows([gRank(:), pos(:)]);
+                T = T(o, :); rows = rows(o); grp = grp(o);
+                win = B.w.auc;
+                if kw == 2, win = B.w.auc2; end
+                [~, unit] = measureName(obj.Measure);
+                title = sprintf('%s · %s · %s (%s), from each mouse''s trains in each panel', obj.tmsSetsTitle(), ...
+                    B.days{d}, windowName(obj.Measure, kw, win), unit);
+                return;
+            end
+            %
+            % SV, December 7, 2026: I added (First 10 trains: session d, window kw, the Measure menu's number for each
+            % train, measured on the trace drawn)
+            if ~isempty(obj.TmsW) && obj.TmsW.first10
+                W = obj.TmsW;
+                d = ceil(k / 2); kw = mod(k - 1, 2) + 1;
+                S = W.S(d);
+                T = S.vals(kw).(obj.Measure); rows = S.mice; grp = S.groups; cols = W.binLabels; fmt = '%.2f';
+                [~, gRank] = ismember(grp, W.groups);
+                [~, o] = sortrows([gRank(:), (1:numel(rows))']);
+                T = T(o, :); rows = rows(o); grp = grp(o);
+                win = W.w.auc;
+                if kw == 2, win = W.w.auc2; end
+                [~, unit] = measureName(obj.Measure);
+                title = sprintf('%s · %s · %s (%s) of each train, on the trace z-scored to %s', W.title, S.label, ...
+                    windowName(obj.Measure, kw, win), unit, W.blText);
+                return;
+            end
+            %
             % SV, December 5, 2026: I added (the TMS Whole session: each mouse's AUC in the baseline and each bin)
             if ~isempty(obj.TmsW)
                 W = obj.TmsW; S = W.S(k);
@@ -1898,9 +2601,27 @@ classdef View < handle
                         T(j, d) = C(i).a.meanOfTrials;
                     end
                     %
+                    % SV, December 7, 2026: I added (1.4.0, TMS train: the Measure menu's number, as the bars show)
+                    if ~trials && isfield(r, 'isTms') && ~strcmp(obj.Measure, 'auc')
+                        win = r.w.auc;
+                        if second, win = r.w.auc2; end
+                        T(j, d) = fphot.tms_measure(C(i).Z, r.w.pre, r.w.post, win, obj.Measure);
+                    end
+                    %
                 end
             end
             cols = r.days;
+            % SV, December 7, 2026: I added (1.4.0, TMS train with Peak, Trough, or Area below 0: its own title)
+            if ~trials && isfield(r, 'isTms') && ~strcmp(obj.Measure, 'auc')
+                win = r.w.auc;
+                if second, win = r.w.auc2; end
+                [~, unit] = measureName(obj.Measure);
+                fmt = '%.2f';
+                title = sprintf('%s · %s · %s (%s), from each mouse''s mean trace', r.title, r.sides{s}, ...
+                    windowName(obj.Measure, 1 + second, win), unit);
+                return;
+            end
+            %
             if trials
                 fmt = '%d';
                 title = sprintf('%s · %s · trials per mouse', r.title, r.sides{s});
@@ -1995,10 +2716,25 @@ classdef View < handle
             % SV, December 5, 2026: I added (the TMS Whole session: a row for each session, its trace over the whole
             % session and its 2-min-bin AUCs to the right, like the events' AUC column; the head as for events)
             lc = 0; lab = gobjects(1, 0);
-            if strcmp(kind, 'tmsw')
+            % SV, December 7, 2026: I changed
+            % if strcmp(kind, 'tmsw')
+            % to this (+ 'tmsb', TMS Binned and First 10 trains, 1.4.0: a row for each session; nC = its panels + 2,
+            % the panels in a grid on the left, the two windows' summaries stacked in a column on the right):
+            if strcmp(kind, 'tmsb')
+                gl = uigridlayout(obj.U.plotArea, [nR + 1, 2], 'Padding', [4 2 4 4], 'RowSpacing', 6, 'ColumnSpacing', 14);
+                gl.RowHeight = [{18}, repmat({'1x'}, 1, nR)];
+                gl.ColumnWidth = {'1x', obj.TmsSetsSumWidth};
+                head = uigridlayout(gl, [1 3], 'Padding', 0, 'ColumnSpacing', 12);
+                head.Layout.Row = 1; head.Layout.Column = [1 2];
+            elseif strcmp(kind, 'tmsw')
+            %
                 gl = uigridlayout(obj.U.plotArea, [nR + 1, 2], 'Padding', [4 2 4 4], 'RowSpacing', 6, 'ColumnSpacing', 10);
                 gl.RowHeight = [{18}, repmat({'1x'}, 1, nR)];
-                gl.ColumnWidth = {'1x', 340};
+                % SV, December 7, 2026: I changed
+                % gl.ColumnWidth = {'1x', 340};
+                % to this (one column = First 10 trains' trace alone):
+                if nC == 1, gl.ColumnWidth = {'1x', 0}; else, gl.ColumnWidth = {'1x', 340}; end
+                %
                 head = uigridlayout(gl, [1 3], 'Padding', 0, 'ColumnSpacing', 12);
                 head.Layout.Row = 1; head.Layout.Column = [1 2];
             elseif strcmp(kind, 'sess')
@@ -2069,7 +2805,23 @@ classdef View < handle
             end
             ax = gobjects(nR, nC);
             tr = [];
-            if any(strcmp(kind, {'sess', 'tmsw'}))       % SV, December 5, 2026: I changed (was strcmp(kind, 'sess'))
+            % SV, December 7, 2026: I added (1.4.0, 'tmsb': ax(r, 1:nC - 2) the panels, ax(r, nC - 1:nC) the summaries;
+            % no tr, so fitDays leaves it alone)
+            if strcmp(kind, 'tmsb')
+                nS = nC - 2;
+                pg = uigridlayout(gl, [nR, nS], 'Padding', 0, 'RowSpacing', 6, 'ColumnSpacing', 4);
+                pg.Layout.Row = unique([2 nR + 1]); pg.Layout.Column = 1;
+                sg = uigridlayout(gl, [2 * nR, 1], 'Padding', 0, 'RowSpacing', 10);
+                sg.Layout.Row = unique([2 nR + 1]); sg.Layout.Column = 2;
+                for r = 1:nR
+                    for c = 1:nS, ax(r, c) = mkAx(pg, r, c); end
+                    ax(r, nS + 1) = mkAx(sg, 2 * r - 1, 1);
+                    ax(r, nS + 2) = mkAx(sg, 2 * r, 1);
+                end
+                for a = ax(:)', hold(a, 'on'); end
+            elseif any(strcmp(kind, {'sess', 'tmsw'}))
+            %
+            % SV, December 5, 2026: I changed (was strcmp(kind, 'sess'))
                 for r = 1:nR
                     for c = 1:nC
                         ax(r, c) = mkAx(gl, r + 1, c + lc);
@@ -2152,8 +2904,18 @@ classdef View < handle
                 placeStripWords(obj.Lay.ax(:, 1:numel(obj.Res.days)), obj.Res.w, true);
             end
             if ~isempty(obj.TmsW) && ~isempty(obj.Lay) && isfield(obj.Lay, 'ax') && all(isvalid(obj.Lay.ax(:)))
-                wholeStrips(obj.Lay.ax(:, 1), obj.TmsW.blWin / 60, true);   % (TMS Whole session's strips too)
+                % SV, December 7, 2026: I changed
+                % wholeStrips(obj.Lay.ax(:, 1), obj.TmsW.blWin / 60, true);   % (TMS Whole session's strips too)
+                % to this (First 10 trains in s):
+                wholeStrips(obj.Lay.ax(:, 1), obj.TmsW.blWin / obj.TmsW.xDiv, true);
+                %
             end
+            % SV, December 10, 2026: I added (the pulse lines of First 10 trains and TMS train binned, in pixels too)
+            if (~isempty(obj.TmsB) || (~isempty(obj.TmsW) && obj.TmsW.first10)) && ~isempty(obj.Lay) && ...
+                    isfield(obj.Lay, 'ax') && all(isvalid(obj.Lay.ax(:)))
+                placePulses(obj.Lay.ax);                 % (the panels without pulses are left alone)
+            end
+            %
             %
         end
         %
@@ -2521,6 +3283,11 @@ classdef View < handle
                     else
                         plot(a, [0 0], yl, '--', 'Color', [0.45 0.45 0.45], through{:});
                     end
+                    % SV, December 16, 2026: I added (Sam: "for the shocked avoided plots, we need to be more clear
+                    % about tone onset and shock", with his old slide: the tone's line named, and the shock's own two
+                    % dashed lines named, taken from the day's cs_dur and us_dur)
+                    markEvents(a, r, d, yl, w, through);
+                    %
                     if isempty(G{s, d})
                         text(a, 0.5, 0.5, 'no trials', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
                             'Color', [0.5 0.5 0.5], through{:});
@@ -2602,9 +3369,17 @@ classdef View < handle
                 nW = 1 + hasAuc2(r);
                 nG = numel(r.groups);
                 bw = 0.8 / max(nG, 1);
-                wName = {sprintf('AUC %g-%g s', w.auc)};
-                if nW == 2, wName{2} = sprintf('AUC 2 %g-%g s', w.auc2); end
+                % SV, December 7, 2026: I changed
+                % wName = {sprintf('AUC %g-%g s', w.auc)};
+                % if nW == 2, wName{2} = sprintf('AUC 2 %g-%g s', w.auc2); end
+                % pName = {'AUC', 'AUC 2'};
+                % to this (1.4.0, Sam's pick T2: the Measure menu sets what every bar shows; Area keeps the old names):
+                wName = {windowName(obj.Measure, 1, w.auc)};
+                if nW == 2, wName{2} = windowName(obj.Measure, 2, w.auc2); end
                 pName = {'AUC', 'AUC 2'};
+                if ~strcmp(obj.Measure, 'auc'), pName = {sprintf('%g-%g s', w.auc), sprintf('%g-%g s', w.auc2)}; end
+                wins = {w.auc, w.auc2};
+                %
                 aAuc = gobjects(nR, nD);
                 for s = 1:nR
                     for d = 1:nD
@@ -2620,6 +3395,12 @@ classdef View < handle
                                 Cg = C(strcmp({C.group}, r.groups{g}));
                                 if isempty(Cg), continue; end
                                 if k == 1, v = arrayfun(@(c) c.a.meanOfTrials, Cg); else, v = arrayfun(@(c) c.a2.meanOfTrials, Cg); end
+                                % SV, December 7, 2026: I added (1.4.0: Peak, Trough, or Area below 0 of each mouse's
+                                % mean trace in the window, fphot.tms_measure; Area stays the number above)
+                                if ~strcmp(obj.Measure, 'auc')
+                                    v = arrayfun(@(c) fphot.tms_measure(c.Z, w.pre, w.post, wins{k}, obj.Measure), Cg);
+                                end
+                                %
                                 vals{g} = v(isfinite(v));
                                 mv = {Cg(isfinite(v)).mouse};
                                 if isempty(vals{g}), continue; end
@@ -2647,7 +3428,12 @@ classdef View < handle
                         xlim(a, xr);
                         a.XTick = 1:nW; a.XTickLabel = wName;
                         plot(a, xr, [0 0], 'Color', [0.6 0.6 0.6], 'HitTest', 'off');
-                        ylabel(a, 'AUC (z·s)', 'FontSize', 9);
+                        % SV, December 7, 2026: I changed
+                        % ylabel(a, 'AUC (z·s)', 'FontSize', 9);
+                        % to this (the Measure menu's word and unit, 1.4.0):
+                        [mName, mUnit] = measureName(obj.Measure);
+                        ylabel(a, sprintf('%s (%s)', mName, mUnit), 'FontSize', 9);
+                        %
                         if ~isempty(ptxt)
                             title(a, ['rank-sum  ' strjoin(strtrim(ptxt), ', ')], 'FontWeight', 'normal', 'FontSize', 8);
                         elseif s == 1
@@ -2865,7 +3651,12 @@ classdef View < handle
                     n = sum(~isnan(X), 1);
                     se = std(X, 0, 1, 'omitnan') ./ sqrt(max(n, 1));
                     se(n < 2) = NaN;
+                    % SV, December 10, 2026: I changed
+                    % A = S.auc(in, :);
+                    % to this (First 10 trains' chart: the Measure menu's number for each train):
                     A = S.auc(in, :);
+                    if W.first10, A = S.vals(1).(obj.Measure)(in, :); end
+                    %
                     Q{d, g} = struct('m', m, 'se', se, 'X', X, 'mice', {S.mice(in)}, 'A', A);
                     lo = m; hi = m;
                     ok = ~isnan(se); lo(ok) = m(ok) - se(ok); hi(ok) = m(ok) + se(ok);
@@ -2875,17 +3666,52 @@ classdef View < handle
                 end
             end
             if ~all(isfinite(yl)), yl = [-1 1]; end
-            yl = yl + [-0.09 0.08] * max(diff(yl), 1);
+            % SV, December 7, 2026: I changed
+            % yl = yl + [-0.09 0.08] * max(diff(yl), 1);
+            % to this (First 10 trains: room at the top for the trains' numbers):
+            if W.first10, yl = yl + [-0.09 0.14] * max(diff(yl), 1); else, yl = yl + [-0.09 0.08] * max(diff(yl), 1); end
+            %
             if ~all(isfinite(yb)), yb = [-1 1]; end
             yb = yb + [-0.08 0.08] * max(diff(yb), 1);
             for d = 1:nS
                 S = W.S(d);
-                x = S.tGrid / 60;
+                % SV, December 7, 2026: I changed
+                % x = S.tGrid / 60;
+                % to this (First 10 trains in s, Whole session in min):
+                x = S.tGrid / W.xDiv;
+                %
                 % the trace
                 a = mk(d, 1);
                 hold(a, 'on');
-                on = S.onsets(isfinite(S.onsets)) / 60;
-                if ~isempty(on)
+                % SV, December 7, 2026: I changed
+                % on = S.onsets(isfinite(S.onsets)) / 60;
+                % if ~isempty(on)
+                % to this (First 10 trains: each train a grey band as long as the train, numbered at the top, Sam's
+                % mock-ups A to C of tms_first10_continuous_mockups):
+                on = S.onsets(isfinite(S.onsets)) / W.xDiv;
+                if W.first10 && ~isempty(on)
+                    dur = W.trainDur;
+                    if ~isfinite(dur) || dur <= 0, dur = 0.01 * (x(end) - x(1)); end
+                    % SV, December 10, 2026: I changed
+                    % for k = 1:numel(on)
+                    %     patch(a, on(k) + [0 dur dur 0], yl([1 1 2 2]), [0.88 0.88 0.88], 'EdgeColor', 'none', ...
+                    %         'HitTest', 'off');
+                    %     text(a, on(k) + dur / 2, yl(2), sprintf('%d', k), 'HorizontalAlignment', 'center', ...
+                    %         'VerticalAlignment', 'top', 'FontSize', 10, 'FontWeight', 'bold', 'Color', [0.3 0.3 0.3], ...
+                    %         'HitTest', 'off');
+                    % end
+                    % to this (Sam: "could you also just make them lighter grey"; the number sits under the train's
+                    % pulse lines, placed in pixels by pulseLines):
+                    for k = 1:numel(on)
+                        patch(a, on(k) + [0 dur dur 0], yl([1 1 2 2]), TRAIN_GREY, 'EdgeColor', 'none', ...
+                            'HitTest', 'off', 'Tag', 'fphotTrainBand');
+                        text(a, on(k) + dur / 2, yl(2), sprintf('%d', k), 'HorizontalAlignment', 'center', ...
+                            'VerticalAlignment', 'top', 'FontSize', 10, 'FontWeight', 'bold', 'Color', [0.3 0.3 0.3], ...
+                            'HitTest', 'off', 'Tag', 'fphotTrainNo');
+                    end
+                    %
+                elseif ~isempty(on)
+                %
                     plot(a, reshape([on; on; NaN(size(on))], 1, []), ...
                         reshape(repmat([yl(1); yl(2); NaN], 1, numel(on)), 1, []), 'Color', [0.87 0.87 0.87], ...
                         'LineWidth', 0.5, 'HitTest', 'off');
@@ -2898,7 +3724,11 @@ classdef View < handle
                 %     'VerticalAlignment', 'middle', 'FontSize', 8, 'Color', [0.35 0.35 0.35], 'HitTest', 'off');
                 % to this (a strip for each of Sam's baseline windows; the word left of the first one, or just above
                 % it when it starts at the plot's left edge, as the whole session's does):
-                bw = W.blWin / 60;
+                % SV, December 7, 2026: I changed
+                % bw = W.blWin / 60;
+                % to this (First 10 trains in s):
+                bw = W.blWin / W.xDiv;
+                %
                 % SV, December 7, 2026: I changed
                 % for k = 1:size(bw, 1)
                 %     patch(a, bw(k, [1 2 2 1]), ys([1 1 2 2]), [0.62 0.62 0.62], 'EdgeColor', 'none', ...
@@ -2920,7 +3750,19 @@ classdef View < handle
                 end
                 %
                 %
-                plot(a, [0 0], yl, '--', 'Color', [0.45 0.45 0.45], 'HitTest', 'off');
+                % SV, December 7, 2026: I changed
+                % plot(a, [0 0], yl, '--', 'Color', [0.45 0.45 0.45], 'HitTest', 'off');
+                % to this (First 10 trains: no dashed line, train 1's band marks 0; each train's AUC window a blue
+                % strip in the baseline's lane, placed in pixels by wholeStrips as the baseline's):
+                if W.first10
+                    for k = 1:numel(on)
+                        patch(a, on(k) + W.w.auc([1 2 2 1]), ys([1 1 2 2]), STRIP_AUC, 'EdgeColor', 'none', ...
+                            'HitTest', 'off', 'Tag', 'fphotStrip_trainAuc');
+                    end
+                else
+                    plot(a, [0 0], yl, '--', 'Color', [0.45 0.45 0.45], 'HitTest', 'off');
+                end
+                %
                 for g = 1:nG
                     q = Q{d, g};
                     if isempty(q), continue; end
@@ -2958,12 +3800,39 @@ classdef View < handle
                 % SV, December 7, 2026: I changed
                 % xlim(a, x([1 end])); ylim(a, yl);
                 % to this (Sam: "I want the x-axis to extend to 12 minutes, even if there's no data"):
-                xlim(a, [x(1), max(x(end), obj.WholeXMaxMin)]); ylim(a, yl);
+                % SV, December 7, 2026: I changed
+                % xlim(a, [x(1), max(x(end), obj.WholeXMaxMin)]); ylim(a, yl);
+                % to this (First 10 trains: the span of its trace, in s):
+                if W.first10
+                    xlim(a, x([1 end])); ylim(a, yl);
+                    % SV, December 10, 2026: I added (Sam: "put in the repeated blue lines denoting the pulses we've
+                    % been using": each train's pulses along the top of its band)
+                    notePulses(a, on, W.pulses, '');     % (placePulses draws them, once the panel has its size)
+                    a.Layer = 'top';                     % (the train bands no longer cut the x axis line)
+                    %
+                else
+                    xlim(a, [x(1), max(x(end), obj.WholeXMaxMin)]); ylim(a, yl);
+                end
+                %
                 %
                 title(a, S.label, 'FontWeight', 'normal', 'FontSize', 10, 'Interpreter', 'none');
                 ylabel(a, 'z', 'FontSize', 10);
-                if d == nS, xlabel(a, 'minutes from the first train', 'FontSize', 9); end
+                % SV, December 7, 2026: I changed
+                % if d == nS, xlabel(a, 'minutes from the first train', 'FontSize', 9); end
+                % a.FontSize = 9; a.TickDir = 'out'; box(a, 'off');
+                % to this (First 10 trains in s; its numbers panel waits for Sam's pick of A, B, or C, so only the
+                % trace for now):
+                xWord = 'minutes from the first train';
+                if W.first10, xWord = 'seconds from the first train'; end
+                if d == nS, xlabel(a, xWord, 'FontSize', 9); end
                 a.FontSize = 9; a.TickDir = 'out'; box(a, 'off');
+                % SV, December 10, 2026: I changed
+                % if W.first10, continue; end
+                % to this (nothing: First 10 trains has its chart too, each train's number, Sam: "is there an AUC
+                % calculated for each of them? that would be cool and i would like to see it"; look A of
+                % tms_first10_auc_mockups_A-C):
+                %
+                %
                 % the bins
                 b = mk(d, 2);
                 hold(b, 'on');
@@ -2972,33 +3841,70 @@ classdef View < handle
                     q = Q{d, g};
                     if isempty(q), continue; end
                     col = W.colours(g, :);
-                    for j = 1:nB
-                        v = q.A(:, j);
-                        ok = isfinite(v);
-                        if ~any(ok), continue; end
-                        vv = v(ok); mv = q.mice(ok);
-                        xg = j + (g - (nG + 1) / 2) * bw;
-                        bar(b, xg, mean(vv), bw * 0.9, 'FaceColor', col, 'FaceAlpha', 0.25, 'EdgeColor', 'none');
-                        if numel(vv) > 1
-                            errorbar(b, xg, mean(vv), std(vv) / sqrt(numel(vv)), 'Color', col, 'LineWidth', 1, ...
-                                'CapSize', 3);
-                        end
-                        nv = numel(vv);
-                        jit = ((1:nv) - (nv + 1) / 2) / max(nv, 1) * bw * 0.5;
-                        scatter(b, xg + jit, vv, 12, 'MarkerEdgeColor', col, 'MarkerFaceColor', 'w', 'LineWidth', 0.8);
-                        k = find(strcmp(mv, hl), 1);
-                        if ~isempty(k)
-                            scatter(b, xg + jit(k), vv(k), 28, 'MarkerEdgeColor', HL_ORANGE, ...
-                                'MarkerFaceColor', HL_ORANGE, 'Tag', 'fphotHighlight');
-                        end
+                    % SV, December 10, 2026: I changed
+                    % for j = 1:nB
+                    %     v = q.A(:, j);
+                    %     ok = isfinite(v);
+                    %     if ~any(ok), continue; end
+                    %     vv = v(ok); mv = q.mice(ok);
+                    %     xg = j + (g - (nG + 1) / 2) * bw;
+                    %     bar(b, xg, mean(vv), bw * 0.9, 'FaceColor', col, 'FaceAlpha', 0.25, 'EdgeColor', 'none');
+                    %     if numel(vv) > 1
+                    %         errorbar(b, xg, mean(vv), std(vv) / sqrt(numel(vv)), 'Color', col, 'LineWidth', 1, ...
+                    %             'CapSize', 3);
+                    %     end
+                    %     nv = numel(vv);
+                    %     jit = ((1:nv) - (nv + 1) / 2) / max(nv, 1) * bw * 0.5;
+                    %     scatter(b, xg + jit, vv, 12, 'MarkerEdgeColor', col, 'MarkerFaceColor', 'w', 'LineWidth', 0.8);
+                    %     k = find(strcmp(mv, hl), 1);
+                    %     if ~isempty(k)
+                    %         scatter(b, xg + jit(k), vv(k), 28, 'MarkerEdgeColor', HL_ORANGE, ...
+                    %             'MarkerFaceColor', HL_ORANGE, 'Tag', 'fphotHighlight');
+                    %     end
+                    % end
+                    % to this (the same bars, SEMs, and dots, one object of each for a group instead of one for each bar:
+                    % with First 10 trains' 10 trains the plot took 2.7 s to draw again):
+                    xs = (1:nB) + (g - (nG + 1) / 2) * bw;
+                    nv = sum(isfinite(q.A), 1);
+                    mu = mean(q.A, 1, 'omitnan');
+                    se = std(q.A, 0, 1, 'omitnan') ./ sqrt(max(nv, 1));
+                    bar(b, xs, mu, bw * 0.9, 'FaceColor', col, 'FaceAlpha', 0.25, 'EdgeColor', 'none');
+                    has = nv > 1;
+                    if any(has)
+                        errorbar(b, xs(has), mu(has), se(has), 'LineStyle', 'none', 'Color', col, 'LineWidth', 1, ...
+                            'CapSize', 3);
                     end
+                    rank = cumsum(isfinite(q.A), 1);             % (a mouse's place among the dots of its bar)
+                    xd = xs + (rank - (nv + 1) / 2) ./ max(nv, 1) * bw * 0.5;
+                    okD = isfinite(q.A);
+                    if any(okD(:))
+                        scatter(b, xd(okD), q.A(okD), 12, 'MarkerEdgeColor', col, 'MarkerFaceColor', 'w', 'LineWidth', 0.8);
+                    end
+                    k = find(strcmp(q.mice, hl), 1);
+                    if ~isempty(k) && any(okD(k, :))
+                        scatter(b, xd(k, okD(k, :)), q.A(k, okD(k, :)), 28, 'MarkerEdgeColor', HL_ORANGE, ...
+                            'MarkerFaceColor', HL_ORANGE, 'Tag', 'fphotHighlight');
+                    end
+                    %
                 end
                 xlim(b, [0.4 nB + 0.6]);
                 b.XTick = 1:nB; b.XTickLabel = W.binLabels;
                 plot(b, [0.4 nB + 0.6], [0 0], 'Color', [0.6 0.6 0.6]);
                 ylim(b, yb);
-                ylabel(b, 'AUC (z·s)', 'FontSize', 9);
-                if d == nS, xlabel(b, 'baseline (BL), then min from the first train', 'FontSize', 9); end
+                % SV, December 10, 2026: I changed
+                % ylabel(b, 'AUC (z·s)', 'FontSize', 9);
+                % if d == nS, xlabel(b, 'baseline (BL), then min from the first train', 'FontSize', 9); end
+                % to this (First 10 trains: the Measure menu's name and window, and the trains' numbers):
+                if W.first10
+                    [~, unit] = measureName(obj.Measure);
+                    b.XTickLabel = regexprep(W.binLabels, '^Train ', '');
+                    ylabel(b, sprintf('%s (%s)', windowName(obj.Measure, 1, W.w.auc), unit), 'FontSize', 9);
+                    if d == nS, xlabel(b, 'train', 'FontSize', 9); end
+                else
+                    ylabel(b, 'AUC (z·s)', 'FontSize', 9);
+                    if d == nS, xlabel(b, 'baseline (BL), then min from the first train', 'FontSize', 9); end
+                end
+                %
                 b.FontSize = 8; b.TickDir = 'out'; box(b, 'off');
             end
         end
@@ -3172,7 +4078,11 @@ end
 % SV, December 7, 2026: I added (the TMS Whole session's baseline strips in the events' look, Sam: "apply that to
 % every plot that has these bars"; x in minutes, one or two windows, no dragging)
 function wholeStrips(axs, bwMin, onScreen)
-drawnow;
+% SV, December 10, 2026: I changed
+% drawnow;
+% to this (a new panel's real size, not the one it reports before the window lays it out):
+waitLaidOut(axs);
+%
 for a = axs(:)'
     if ~isgraphics(a), continue; end
     if isa(a, 'matlab.ui.control.UIAxes'), ip = a.InnerPosition; else, ip = getpixelposition(a); end
@@ -3182,10 +4092,89 @@ for a = axs(:)'
     px = diff(a.XLim) / ip(3);
     y1 = yl(1) + [STRIP_BOTTOM, STRIP_BOTTOM + STRIP_PX] * py;
     setY(a, 'fphotStrip_base', y1);
+    setY(a, 'fphotStrip_trainAuc', y1);              % SV, December 7, 2026: I added (First 10 trains' AUC strips)
     tg = '';
     if onScreen, tg = 'fphotStripWord'; delete(findobj(a, 'Tag', tg)); end
     for k = 1:size(bwMin, 1), stripWord(a, bwMin(k, :), mean(y1), 'baseline', px, tg); end
+    % SV, December 10, 2026: I added (First 10 trains: each train's blue strip says AUC, as TMS train's does; Sam: "why
+    % do you have the blue AUC bars still on the plot?")
+    for p = findobj(a, 'Tag', 'fphotStrip_trainAuc')'
+        stripWord(a, [min(p.XData) max(p.XData)], mean(y1), 'AUC', px, tg);
+    end
+    %
 end
+end
+%
+
+% SV, December 10, 2026: I added the functions below (Sam: "put in the repeated blue lines denoting the pulses
+% we've been using" in First 10 trains, and "put the blue lines denoting the pulse on each of those plots in the binned
+% tab too")
+function notePulses(axs, onsets, pulses, word)
+% notes on each panel which pulses to draw (pulses, s from their train's start) at which trains (onsets, s on its x
+% axis), and the word after the last line ('' = none), for placePulses
+pulses = reshape(sort(pulses), 1, []);
+for a = axs(:)'
+    if isgraphics(a), setappdata(a, 'fphotPulses', struct('on', onsets, 'pulses', pulses, 'word', word)); end
+end
+end
+
+function waitLaidOut(axs)
+% a new panel reports a made-up size (400 x 300, R2020b) until the window has laid it out, 0.1 to 0.5 s after drawnow:
+% wait for its real one, so what is sized in pixels fits it
+drawnow;
+t = tic;
+while toc(t) < 1.5
+    isNew = arrayfun(@(a) isgraphics(a) && isa(a, 'matlab.ui.control.UIAxes') && ...
+        isequal(round(a.OuterPosition), [10 10 400 300]), axs(:)');
+    if ~any(isNew), return; end
+    pause(0.05);
+end
+end
+
+function placePulses(axs)
+% the pulse lines along the top of each panel notePulses has seen, 10 pixels high, and the train numbers just under
+% them. The lines are too close together here to draw every pulse (TMS train, with its wider seconds, does): one line
+% for each burst (pulses under 0.1 s apart), or for every second, third... burst until they are PULSE_PX pixels apart
+% and show as separate lines. Pixels, so it runs once the panel has its size, and again when the plots change size
+waitLaidOut(axs);
+for a = axs(:)'
+    if ~isgraphics(a), continue; end
+    P = getappdata(a, 'fphotPulses');
+    delete(findobj(a, 'Tag', 'fphotPulses'));
+    if isempty(P) || isempty(P.pulses) || isempty(P.on), continue; end
+    minPx = PULSE_PX; lw = 0.75;
+    if isa(a, 'matlab.ui.control.UIAxes')
+        ip = a.InnerPosition;
+    else
+        ip = getpixelposition(a);
+        minPx = PULSE_PX / 2; lw = 0.4;                % (a saved page is drawn finer than the screen)
+    end
+    if ip(3) <= 10 || ip(4) <= 10, continue; end
+    yl = a.YLim;
+    py = diff(yl) / ip(4);
+    b = P.pulses([true, diff(P.pulses) > 0.1]);
+    if numel(b) > 1
+        nth = max(1, ceil(minPx / (median(diff(b)) * ip(3) / diff(a.XLim))));
+        b = b(1:nth:end);
+    end
+    x = reshape(b(:) + P.on(:)', 1, []);
+    plot(a, reshape([x; x; NaN(size(x))], 1, []), ...
+        reshape(repmat([yl(2) - 12 * py; yl(2) - 2 * py; NaN], 1, numel(x)), 1, []), 'Color', TMS_PULSE, ...
+        'LineWidth', lw, 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'fphotPulses');
+    if ~isempty(P.word)
+        text(a, max(x), yl(2) - 7 * py, ['  ' P.word], 'Color', TMS_PULSE, 'FontSize', 8, 'VerticalAlignment', 'middle', ...
+            'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'fphotPulses');
+    end
+    for h = findobj(a, 'Tag', 'fphotTrainNo')', h.Position(2) = yl(2) - 13 * py; end
+end
+end
+
+function n = PULSE_PX
+n = 3;                                                % pixels between two pulse lines, so they don't run together
+end
+
+function c = TRAIN_GREY
+c = [0.95 0.95 0.95];                                 % First 10 trains' bands (was 0.88, Sam: "lighter grey")
 end
 %
 
@@ -3264,6 +4253,65 @@ end
 end
 %
 
+% SV, December 7, 2026: I added the three functions below (1.4.0, the Measure menu and TMS Binned / First 10 trains)
+function [name, unit] = measureName(kind)
+% the Measure menu's word for a bar's y axis and the head line, and its unit
+switch kind
+    case 'peak',   name = 'Peak';         unit = 'z';
+    case 'trough', name = 'Trough';       unit = 'z';
+    case 'below',  name = 'Area below 0'; unit = 'z·s';
+    otherwise,     name = 'AUC';          unit = 'z·s';
+end
+end
+
+function s = windowName(kind, k, win)
+% a window's name under its bars: as before 1.4.0 for the area (AUC 0-8 s, AUC 2 0-4 s), else the measure and span
+if strcmp(kind, 'auc')
+    if k == 1, s = sprintf('AUC %g-%g s', win); else, s = sprintf('AUC 2 %g-%g s', win); end
+else
+    s = sprintf('%s, %g-%g s', measureName(kind), win);
+end
+end
+
+% SV, December 7, 2026: I added (First 10 trains as one trace, Sam: "more like the whole session Plot")
+function V = firstTrainValues(P, nT, wins)
+% each mouse's number for each of the first nT trains in each window (s from the train's start), on its Whole session
+% trace: the area under z (unsmoothed, as Whole session's bins), and the Peak, Trough, and Area below 0 of the plotted
+% 0.2 s line, so each number is what the line shows; a window the recording doesn't cover stays NaN
+V = struct('auc', {}, 'peak', {}, 'trough', {}, 'below', {});
+for kw = 1:numel(wins)
+    win = wins{kw};
+    A = NaN(numel(P), nT); Pk = A; Tr = A; Bl = A;
+    for i = 1:numel(P)
+        t = P(i).W.t; zr = P(i).W.zRaw; zs = P(i).W.z;
+        on = P(i).W.onsets;
+        for k = 1:min(nT, numel(on))
+            a = on(k) + win(1); b = on(k) + win(2);
+            if a < t(1) || b > t(end), continue; end
+            m = t >= a & t <= b;
+            if nnz(m) < 2, continue; end
+            A(i, k) = trapz(t(m), zr(m));
+            Pk(i, k) = max(zs(m));
+            Tr(i, k) = min(zs(m));
+            Bl(i, k) = trapz(t(m), min(zs(m), 0));
+        end
+    end
+    V(kw) = struct('auc', A, 'peak', Pk, 'trough', Tr, 'below', Bl);
+end
+end
+%
+
+function a = setsTile(tl, r, c, nS)
+% the saved Binned / First 10 trains page: each session two tile rows, its panels across the first (two tile columns
+% each), the two windows' summaries side by side under them (half the width each), so 10 panels keep a readable width
+nCol = 2 * nS;
+if c <= nS
+    a = nexttile(tl, (2 * r - 2) * nCol + 2 * c - 1, [1 2]);
+else
+    a = nexttile(tl, (2 * r - 1) * nCol + (c - nS - 1) * nS + 1, [1 nS]);
+end
+end
+
 function a = wholeTile(tl, r, c)
 % the saved TMS Whole session page: the trace two tiles wide, the bins one
 if c == 1, a = nexttile(tl, (r - 1) * 3 + 1, [1 2]); else, a = nexttile(tl, (r - 1) * 3 + 3); end
@@ -3327,6 +4375,7 @@ if strcmp(it.id, 'tms_session'), w.base2 = [600 660]; w.base2On = false; end
 %
 if any(strcmp(it.id, {'platform', 'reward_zone'})), w.when = 'inter_tone_interval'; end
 if startsWith(it.source, 'new: windows picked'), w.source = 'Claude'; end
+w.shock = 'all';                % SV, December 16, 2026: I added (Tone onset's Shock menu, every tone by default)
 end
 
 function n = toneNumbers(v)
@@ -3402,6 +4451,28 @@ end
 function tf = silentTone(day, it)
 % a tone event on a Hab day: the speaker stays off, only the time is marked
 tf = startsWith(lower(day), 'hab') && it.tones;
+end
+%
+
+% SV, December 16, 2026: I added (Sam, 2026-12-16: "for the shocked avoided plots, we need to be more clear about tone
+% onset and shock. this is how i previously plotted the data". His old slide names the tone's line and puts a dashed
+% line on each side of the shock. The shock's seconds come from the day itself, cs_dur - us_dur to cs_dur, so nothing
+% is assumed about the tone's length; a day without shocks (habituation, retrieval) is left unmarked)
+function markEvents(a, r, d, yl, w, through)
+R = diff(yl);
+if isempty(R) || ~isfinite(R) || R <= 0, R = 1; end
+if r.item.tones
+    text(a, 0, yl(2) - 0.02 * R, ' tone', 'FontSize', 8, 'Color', [0.35 0.35 0.35], ...
+        'VerticalAlignment', 'top', 'Tag', 'fphotMarkTone', through{:});
+end
+if ~isfield(r, 'shockAt') || size(r.shockAt, 1) < d, return; end
+s = r.shockAt(d, :);
+if any(~isfinite(s)) || s(2) <= -w.pre || s(1) >= w.post, return; end
+for q = 1:2
+    plot(a, [s(q) s(q)], yl, '--', 'Color', [0.45 0.45 0.45], 'Tag', 'fphotMarkShock', through{:});
+end
+text(a, s(2), yl(2) - 0.02 * R, ' shock', 'FontSize', 8, 'Color', [0.70 0.23 0.18], 'FontWeight', 'bold', ...
+    'VerticalAlignment', 'top', 'Tag', 'fphotMarkShock', through{:});
 end
 %
 

@@ -45,6 +45,11 @@ classdef FcxdRetrack < handle
         % another row for the same session. '' = the Run tab is showing a Watch Sam opened himself, or none.
         WatchKey = ''
         %
+        % SV, December 8, 2026: I added
+        % (v1.7.8) What show() last drew: the PC line, its tip, Run/Hold, the rows and their colors. show() skips the
+        % drawing when they are the same (idle CPU, Sam)
+        ShowSig = {}
+        %
     end
 
     methods
@@ -153,18 +158,40 @@ classdef FcxdRetrack < handle
                     'Speed test measures it.'], S.cores, S.ramGB);
             end
             if obj.Test.phase > 0, how = obj.Test.msg; tip = 'Speed test running (nothing is saved).'; end
-            obj.U.pc.Text = sprintf('This PC: %d cores, %.0f GB  %s  %s', S.cores, S.ramGB, char(183), how);
-            obj.U.pc.Tooltip = tip;
+            % SV, December 8, 2026: I changed
+            % obj.U.pc.Text = sprintf('This PC: %d cores, %.0f GB  %s  %s', S.cores, S.ramGB, char(183), how);
+            % obj.U.pc.Tooltip = tip;
+            % run = obj.isRun();
+            % kids = obj.U.sw.Children; tr = kids(strcmp({kids.Text}, 'Run')); th = kids(strcmp({kids.Text}, 'Hold'));
+            % tr.BackgroundColor = FCXD_SVv1.ifelse(run, [0.80 0.89 1.00], [0.96 0.96 0.96]);
+            % th.BackgroundColor = FCXD_SVv1.ifelse(run, [0.96 0.96 0.96], [1.00 0.89 0.66]);
+            % tr.FontWeight = FCXD_SVv1.ifelse(run, 'bold', 'normal'); th.FontWeight = FCXD_SVv1.ifelse(run, 'normal', 'bold');
+            % n = numel(obj.Q); D = cell(n, 2); col = zeros(n, 3);
+            % for k = 1:n
+            %     [D{k, 2}, col(k, :)] = obj.stateText(k);
+            %     D{k, 1} = obj.Q(k).id;
+            % end
+            % to this (v1.7.8, idle CPU: the 2-s tick called this every time and redrew the whole list, its colors and
+            % the Run/Hold switch, ~65 ms of drawing per tick with nothing queued. Sam OK'd making the timers cheap when
+            % idle, but "i like that it constantly reads the CPU". So the texts are worked out as before, and the drawing
+            % is skipped when they are the same as last time):
+            pcText = sprintf('This PC: %d cores, %.0f GB  %s  %s', S.cores, S.ramGB, char(183), how);
             run = obj.isRun();
-            kids = obj.U.sw.Children; tr = kids(strcmp({kids.Text}, 'Run')); th = kids(strcmp({kids.Text}, 'Hold'));
-            tr.BackgroundColor = FCXD_SVv1.ifelse(run, [0.80 0.89 1.00], [0.96 0.96 0.96]);
-            th.BackgroundColor = FCXD_SVv1.ifelse(run, [0.96 0.96 0.96], [1.00 0.89 0.66]);
-            tr.FontWeight = FCXD_SVv1.ifelse(run, 'bold', 'normal'); th.FontWeight = FCXD_SVv1.ifelse(run, 'normal', 'bold');
             n = numel(obj.Q); D = cell(n, 2); col = zeros(n, 3);
             for k = 1:n
                 [D{k, 2}, col(k, :)] = obj.stateText(k);
                 D{k, 1} = obj.Q(k).id;
             end
+            sig = {pcText, tip, run, D, col, obj.U.tbl};   % the table itself too: a rebuilt panel is always drawn
+            if isequal(sig, obj.ShowSig) && isvalid(obj.U.tbl), return; end
+            obj.ShowSig = sig;
+            obj.U.pc.Text = pcText;
+            obj.U.pc.Tooltip = tip;
+            kids = obj.U.sw.Children; tr = kids(strcmp({kids.Text}, 'Run')); th = kids(strcmp({kids.Text}, 'Hold'));
+            tr.BackgroundColor = FCXD_SVv1.ifelse(run, [0.80 0.89 1.00], [0.96 0.96 0.96]);
+            th.BackgroundColor = FCXD_SVv1.ifelse(run, [0.96 0.96 0.96], [1.00 0.89 0.66]);
+            tr.FontWeight = FCXD_SVv1.ifelse(run, 'bold', 'normal'); th.FontWeight = FCXD_SVv1.ifelse(run, 'normal', 'bold');
+            %
             t = obj.U.tbl;
             try removeStyle(t); catch, end
             t.Data = D;
@@ -518,7 +545,13 @@ classdef FcxdRetrack < handle
             fin = ismember({obj.Q.state}, {'done', 'failed', 'cancelled'}) & ~strcmp({obj.Q.upload}, 'pending');
             d = fullfile(obj.Dir, 'cleared'); if ~isfolder(d), mkdir(d); end
             for k = find(fin)
-                for f = {obj.Q(k).jobFile, obj.Q(k).progress}
+                % SV, December 8, 2026: I changed
+                % for f = {obj.Q(k).jobFile, obj.Q(k).progress}
+                % to this (Sam: "when i hit clear jobs both in video jobs and retrack, that means clear. the next time i
+                % open fcxd i dont want to see them back in the window." The row's own <key>.item.json, which load()
+                % reads at start-up, stayed behind, so every cleared row came back. It moves now, with its .cancel note):
+                for f = {obj.Q(k).jobFile, obj.Q(k).progress, fullfile(obj.Dir, [obj.Q(k).key '.item.json']), obj.Q(k).cancel}
+                %
                     if isfile(f{1}), try movefile(f{1}, d, 'f'); catch, end, end
                 end
             end
@@ -735,6 +768,17 @@ classdef FcxdRetrack < handle
             % the queue as it was (the app restarted): running workers carry on and report as before
             f = dir(fullfile(obj.Dir, '*.item.json'));
             for k = 1:numel(f)
+                % SV, December 8, 2026: I added  (a row cleared before v1.7.7 left its .item.json here, with its job file
+                % already in cleared\. Such a row stays cleared: its .item.json joins the rest in cleared\, never shown)
+                key = regexprep(f(k).name, '\.item\.json$', '');
+                cd0 = fullfile(obj.Dir, 'cleared');
+                if isfile(fullfile(cd0, [key '.json'])) || isfile(fullfile(cd0, [key '_progress.json']))
+                    for g = {fullfile(obj.Dir, f(k).name), fullfile(obj.Dir, [key '.cancel'])}
+                        if isfile(g{1}), try movefile(g{1}, cd0, 'f'); catch, end, end
+                    end
+                    continue;
+                end
+                %
                 try
                     q = jsondecode(fileread(fullfile(f(k).folder, f(k).name)));
                     if isempty(q.upload), q.upload = ''; end

@@ -31,6 +31,7 @@ classdef FCXD_SVv1 < handle
         % The port ROI is still drawn, saved and scored by the MidBack as in v1.6.4; only the numbers are not shown.
         % true brings them back (Run tab tile, stats bar under the video, where-freezing-happened, track map)
         PortNumbers = false
+        NewSetupItem = ['New setup' char(8230)]   % SV, December 9, 2026: I added (v1.7.8: the last item of the Setup list)
         %
         % SV, November 11, 2026: I changed
         % VERSION  = '1.3 (2026-11-11)'
@@ -195,7 +196,35 @@ classdef FCXD_SVv1 < handle
         % VERSION  = '1.7.6 (in progress)'
         % to this:  (the release build. Sam, 2026-12-07 in this thread: "release". Full self-test 652 checks, the 2
         % failures T36's own timer count picking up earlier groups' timers, fixed, T36 23/23 with leftovers planted)
-        VERSION  = '1.7.6 (2026-12-07)'
+        % SV, December 8, 2026: I changed
+        % VERSION  = '1.7.6 (2026-12-07)'
+        % to this:  (Sam, 2026-12-08: "Open in Arduino IDE" next to Reward schedule, the app folder in Setup check,
+        % and the two old reward sketches moved into reward_sketches\old_sketches)
+        % SV, December 8, 2026: I changed
+        % VERSION  = '1.7.7 (in progress)'
+        % to this:  (the release build. Sam, 2026-12-08 in this thread: "release it". Full self-test 686 checks: T1-T30
+        % 554/555, the one failure T26's camera lead 5.26 s against a 5 s limit under load, then T31 crashed on a Plot class
+        % an earlier group had loaded (Plot source 1.4.0 in progress). Reruns in fresh MATLABs: T31 8/8, T26 + T30 +
+        % T32-T39 196/196)
+        % SV, December 8, 2026: I changed
+        % VERSION  = '1.7.7 (2026-12-08)'
+        % to this:  (Sam: the 1 s every-poke limit back in reward_fcxd.ino, the shock review ("start"), and the idle timers)
+        % SV, December 10, 2026: I changed
+        % VERSION  = '1.7.8 (in progress)'
+        % to this:  (the release build. Sam, 2026-12-10 in FCXD_SVv1 (5th): "Yes, release both", then "put on cajal
+        % 5th and rmC". Full self-test T1-T50 after the Auto fix, 823 checks, 0 failed)
+        % SV, December 10, 2026: I changed
+        % VERSION  = '1.7.8 (2026-12-10)'
+        % to this:  (v1.7.9 being built. Sam, 2026-12-10, about the QuickTrack setup label: "the too small for mn size
+        % this is a good idea, but it jumps around a lot")
+        % SV, December 17, 2026: I changed
+        % VERSION  = '1.7.9 (in progress)'
+        % to this:  (the release build. Sam, 2026-12-17 in FCXD_Run (Cajal): "release". Camera Reconnect waits 10 s,
+        % the Camera light follows the live picture, the ID folders checkbox moved, the "too small for Min size" label
+        % holds still, and test runs stay out of the activity-maps PDF)
+        VERSION  = '1.7.9 (2026-12-17)'
+        %
+        %
         %
         %
         %
@@ -327,6 +356,19 @@ classdef FCXD_SVv1 < handle
         %
         TrkTest       = []       % "Test 10 s": .t0, .n, .found
         LastSetupFrame = []      % last picture in the Setup views (redrawn for the brush outline)
+        CalibFrame = []          % SV, December 9, 2026: I added (v1.7.8) a fresh picture taken when Calibrate is
+                                 % pressed, so a ruler laid in the box can be seen and dragged along. See setTool.
+        TrkAutoSetting = false   % SV, December 9, 2026: I added (v1.7.8) true while Auto is setting a slider, so
+                                 % the log can say whether a tracking setting came from Auto or was set by hand
+        SetupPills = struct()    % SV, December 9, 2026: I added (v1.7.8) the reason labels drawn on the filter view,
+                                 % rendered once each (fcxd_overlay_pill is too slow for every picture)
+        %
+        % SV, December 10, 2026: I added
+        % (v1.7.9, Sam: "the too small for mn size this is a good idea, but it jumps around a lot", pick B after 5 min)
+        % the reason label shows only once the same reason has held this long, in one fixed corner. SetupWhy = the
+        % reason in the last picture and since when (seconds, wall clock). See setupRender.
+        SetupWhy = struct('why', '', 'since', NaN)
+        SetupWhyHoldSec = 1
         %
         SchedLogged   = false    % reward schedule written to the log for this session (v1.5.10)
         LastStat      = struct('elapsed', 0, 'rewards', 0)   % last live numbers, for the final status line
@@ -380,6 +422,14 @@ classdef FCXD_SVv1 < handle
         WinSum       = struct()   % SV, November 16, 2026: I added (v1.6.6: the session window's left side, see winSummary)
         FailLogged   = {}         % SV, November 16, 2026: I added (v1.6.6: failed video jobs already written to the log)
         JobRendering = false      % SV, November 16, 2026: I added (v1.6.6: a job list redraw is running, see renderJobList)
+        JobsShown    = {}         % SV, December 8, 2026: I added (v1.7.8: what the Video jobs list last drew; updateJobs skips an unchanged redraw)
+        % SV, December 8, 2026: I added
+        % (v1.7.8, Sam: "on the expeiment completed popup window, show a timer so i know how long it has been over for")
+        DoneTimer    = []         % the end window's 1-s clock, only while that window shows
+        DoneAt       = []         % when the session ended (the .mat's camera_off), datenum
+        DoneHint     = ''         % the line's key hint ("Enter = Close" / "Enter = Keep run")
+        JobBarCache  = []         % containers.Map: a job's status file -> info bar added (1 / 0 / NaN = not known)
+        %
         %
         % SV, November 13, 2026: I added
         % (v1.6.5, Sam's pick B: "?" and Auto on the Tracking setup sliders; the Rig panel's camera write rate)
@@ -607,6 +657,11 @@ classdef FCXD_SVv1 < handle
             % SV, November 11, 2026: I added
             P.rewardSchedule = 'vi';      % protocol: reward_fcxd.ino schedule, 'vi' (variable interval) | 'every_poke'
             %
+            % SV, December 9, 2026: I added
+            P.idFolders     = true;       % (v1.7.8) the Experiment ID builds the folders; false = any ID, Record to\ID\
+            P.trkSetups     = struct('name', {}, 'saved', {}, 'trk', {}, 'exclude', {});   % (v1.7.8) saved QuickTrack setups
+            P.trkSetup      = '';         % (v1.7.8) the one in use
+            %
             % SV, November 12, 2026: I added
             P.compressNow   = true;       % false = new videos wait until Resume (Video jobs)
             %
@@ -701,6 +756,9 @@ classdef FCXD_SVv1 < handle
             % SV, November 18, 2026: I added
             % (v1.6.8, Sam: ROI entries/exits only count after at least this long in or out; "Setting, default 1 s")
             T.entryMinSec = 1;
+            T.mousePx2 = 0;     % SV, December 9, 2026: I added (v1.7.8: the mouse's size from the last Auto look, mp4 px2, 0 = not
+                                % measured; see applyMouseScale. Not NaN: isequal(NaN, NaN) is false, which broke T28/T34's
+                                % "settings unchanged" checks in the full run)
             %
         end
 
@@ -811,7 +869,7 @@ classdef FCXD_SVv1 < handle
                 'controlPort', 'rewardPort', 'audioDevice', 'ffmpegPath', 'autoCopy', 'copyRaw', ...
                 'resolution', 'codec', 'crf', 'preset', 'readRate', 'infoBarStyle', 'beamBrokenState', ...
                 'syncTTL', 'syncPeriod', 'anDir', 'anTracker', 'anPx2cm', 'setupSeen', 'volume', ...
-                'compressNow', 'uploadNow', 'trk', 'trkExclude', 'layout', 'statsBar'}));   % SV, November 12, 2026: I added 'compressNow' (v1.5.10: and 'uploadNow'; v1.6.0: 'trk', 'trkExclude'; v1.6.3: 'layout'; v1.6.4: 'statsBar')
+                'compressNow', 'uploadNow', 'trk', 'trkExclude', 'layout', 'statsBar', 'idFolders', 'trkSetups', 'trkSetup'}));   % SV, November 12, 2026: I added 'compressNow' (v1.5.10: and 'uploadNow'; v1.6.0: 'trk', 'trkExclude'; v1.6.3: 'layout'; v1.6.4: 'statsBar'; SV, December 9, 2026, v1.7.8: 'idFolders', a lab setting, not part of a preset)
         end
 
         function B = builtinPresets()
@@ -889,6 +947,7 @@ classdef FCXD_SVv1 < handle
             % SV, November 16, 2026: I changed
             % if app.Quiet, return; end      % tests never overwrite your settings
             % to this:  (v1.6.6: a test that turns Quiet off to see the start window must still never save your settings)
+            try app.trkSetupStore(); catch, end   % SV, December 9, 2026: I added (v1.7.8: the setup in use keeps up, see trkSetupStore)
             if app.Quiet || app.NoSave, return; end      % tests never overwrite your settings
             %
             P = app.P; %#ok<PROPLC>
@@ -901,6 +960,12 @@ classdef FCXD_SVv1 < handle
                 case {'cs_dur', 'min_trial_int', 'max_trial_int', 't_baseline', ...
                       'postHoldTime', 'reward_dur', 'us_dur'}
                     app.drawDesign();
+                % SV, December 9, 2026: I added
+                % (v1.7.8) "Folders from the ID": the folder graphic, the ID hint and the photo's Day follow it
+                case 'idFolders'
+                    app.showIdHint();
+                    app.showIdParse();
+                %
                 case 'dataDir'
                     app.Disk.folder = '';
                     app.checkDisk(false);
@@ -1390,7 +1455,19 @@ classdef FCXD_SVv1 < handle
             app.U.idHint = uilabel(gb, 'FontSize', 10, 'FontColor', [0.45 0.45 0.45], 'WordWrap', 'on', ...
                 'Text', ['experiment_subject_condition_day_initials_MonDD' newline ...
                          '(e.g. PVFP_01_tms_TrainD1_SV_Nov12)']);
-            place(app.U.idHint, 2, [1 3]);
+            % SV, December 10, 2026: I changed
+            % place(app.U.idHint, 2, [1 3]);
+            % to this:  (v1.7.9, Sam 2026-12-10: "the ID folders checkbox should go in the empty space here in the bottom
+            % right corner", right of the hint lines. Moved here from the Trigger miniscope row, unchanged)
+            place(app.U.idHint, 2, [1 2]);
+            app.U.idFolders = uicheckbox(gb, 'Text', 'ID folders', 'Value', app.idFoldersOn(), ...
+                'Tooltip', ['On: the Experiment ID (Subject_group_Day_Initials_Date) builds the folders, ' ...
+                'Record to\group_Day\ID\. Off: any ID, and each session is saved in Record to\ID\. ' ...
+                'The Plot tab may not find sessions saved that way.'], ...
+                'ValueChangedFcn', @(s, ~) app.setP('idFolders', logical(s.Value)));
+            place(app.U.idFolders, 2, 3);
+            %
+            app.showIdHint();   % SV, December 9, 2026: I added (v1.7.8: the switch may be saved off)
             % group 2: Record to + its disk line
             r = r + 1;
             ga = uigridlayout(gl, [2 3]); ga.Padding = [0 0 0 0]; ga.ColumnWidth = gl.ColumnWidth;
@@ -1552,6 +1629,18 @@ classdef FCXD_SVv1 < handle
             app.U.doMini = uicheckbox(gl, 'Text', 'Trigger miniscope', 'Value', logical(app.P.doMiniscope), ...
                 'ValueChangedFcn', @(s, ~) app.setP('doMiniscope', double(s.Value)));
             place(app.U.doMini, r, [1 2]);
+            % SV, December 9, 2026: I added
+            % (v1.7.8, Sam 2026-12-09: "the experiment ID creating the folder structure makes a lot of sense to me but is
+            % not super intuitive to others. i would like to keep this format for me, but for others ... we could turn
+            % this option off". On by default, so nothing changes for him)
+            % SV, December 10, 2026: I moved this checkbox up to the Experiment ID hint lines (v1.7.9, Sam)
+            % app.U.idFolders = uicheckbox(gl, 'Text', 'ID folders', 'Value', app.idFoldersOn(), ...
+            %     'Tooltip', ['On: the Experiment ID (Subject_group_Day_Initials_Date) builds the folders, ' ...
+            %     'Record to\group_Day\ID\. Off: any ID, and each session is saved in Record to\ID\. ' ...
+            %     'The Plot tab may not find sessions saved that way.'], ...
+            %     'ValueChangedFcn', @(s, ~) app.setP('idFolders', logical(s.Value)));
+            % place(app.U.idFolders, r, 3);
+            %
 
             % stimulus tabs
             r = r + 1;
@@ -1931,16 +2020,38 @@ classdef FCXD_SVv1 < handle
 
             % SV, November 11, 2026: I added
             % reward schedule (mock-up A, Sam 2026-11-11). Presets set it.
-            rg = uigridlayout(gl, [1 3]);
+            % SV, December 8, 2026: I changed
+            % rg = uigridlayout(gl, [1 3]);
+            % rg.Padding = [0 0 0 0];
+            % rg.ColumnWidth = {'fit', 140, '1x'};
+            % to this (+ a "?" after the label and an "Open in Arduino IDE" button after the dropdown, Sam 2026-12-08):
+            rg = uigridlayout(gl, [1 5]);
             rg.Padding = [0 0 0 0];
-            rg.ColumnWidth = {'fit', 140, '1x'};
+            rg.ColumnWidth = {'fit', 20, 140, 'fit', '1x'};
+            %
             app.U.rewSchedLabel = uilabel(rg, 'Text', 'Reward schedule', 'FontWeight', 'bold');
+            % SV, December 8, 2026: I added  (Sam: "put a ? next to reward schedule explaining exactly how to upload
+            % the sketch and to which arduino and all the info a novice would need to set this up". Same "?" as the
+            % one beside Copy to Box; its steps open in their own window, showRewardHelp)
+            app.U.rewHelp = uibutton(rg, 'Text', '?', 'FontSize', 11, 'FontWeight', 'bold', ...
+                'Tooltip', 'Setting up the reward Arduino: which Arduino, and how to upload reward_fcxd.ino to it. Click for the steps.', ...
+                'ButtonPushedFcn', @(~, ~) app.showRewardHelp());
+            %
             app.U.rewSched = uidropdown(rg, 'Items', {'Every poke', 'Variable interval'}, ...
                 'ItemsData', {'every_poke', 'vi'}, 'Value', 'vi', ...
                 'Tooltip', ['What the reward Arduino (reward_fcxd.ino) does this session. ' ...
                             'Every poke = 600 ms pump at each new beam break. Variable interval = ' ...
                             'the original VI sketch (1 to 99 s intervals, 600 ms pump, 5 s timeout).'], ...
                 'ValueChangedFcn', @(s, ~) app.setP('rewardSchedule', s.Value));
+            % SV, December 8, 2026: I added  (Sam: "next to reward schedule in design can we make a button to
+            % open the reward_fcxd.ino file ... in the Arduino IDE app?". Never greyed out: the sketch is
+            % uploaded once per Arduino, whatever this session does.)
+            app.U.rewSketch = uibutton(rg, 'Text', 'Open in Arduino IDE', ...
+                'Tooltip', ['Opens reward_fcxd.ino, the sketch the reward Arduino runs, in the Arduino IDE. ' ...
+                            'To put it on the reward Arduino: pick its port (COM8 on the rig), then Upload. ' ...
+                            'Not during a session: FCXD holds that port while one runs.'], ...
+                'ButtonPushedFcn', @(~, ~) app.openRewardSketch());
+            %
             app.U.rewSchedHint = uilabel(rg, 'Text', '', 'FontSize', 11, 'FontColor', [0.4 0.4 0.4]);
             app.showRewardSchedule();
             %
@@ -2466,6 +2577,16 @@ classdef FCXD_SVv1 < handle
             app.Rois(k) = [];
             app.RoiConfirmed = false;
             app.P.roisConfirmed = false; app.saveSettings();
+            % SV, December 9, 2026: I added
+            % (v1.7.8, Sam 2026-12-09: "when i delete a ROI in run, it needs to get removed from the screen".
+            % The ROI's own shape was deleted, but the crisp live view draws the ROIs into the picture itself
+            % (setOverlay), and that copy kept the deleted ROI until something else happened to redraw it.)
+            try
+                cam = app.H.cam;
+                if ~isempty(cam) && isvalid(cam) && ~cam.FastHold, app.liveFast(true); end
+            catch
+            end
+            %
             app.logMsg(sprintf('ROI "%s" deleted.', name));
             app.roiStatusText(sprintf('"%s" deleted. Press Confirm ROIs when they look right.', name));
         end
@@ -2724,10 +2845,154 @@ classdef FCXD_SVv1 < handle
             if ~isempty(ex) && isequal(size(ex), [app.Live.CamSize(2) app.Live.CamSize(1)]), app.Live.setExclude(full(ex)); end
             app.TileT = tic; app.SetupT = tic;
             app.H.cam.OnFrames = @(fr, t, k, rec) app.onCamFrames(fr, t, k, rec);
+            app.H.cam.OnLive = @(what) app.camLive(what);   % SV, December 10, 2026: I added (v1.7.9: the Camera light)
             app.H.cam.Decorate = @(rgb) app.liveDecorate(rgb);
             app.syncSetupControls();
             app.updateTiles(true);
+            app.trkSetupInit();   % SV, December 9, 2026: I added (v1.7.8: saved setups; the first is today's settings)
+            app.applyMouseScale();   % SV, December 9, 2026: I added (v1.7.8)
         end
+
+        % SV, December 9, 2026: I added
+        % ======================================================= saved QuickTrack setups (v1.7.8)
+        % Sam on the 5th Flr rig, 2026-12-09: "can the scales be based on pixel size instead of cm so that i dont have to
+        % calibrate every time?" A scale in pixels can't work (the same mouse is ~1700 px2 in the OFT, ~650 in the EZM),
+        % so each setup is remembered once and picked. His pick 1B (no answer in 5 min): a setup holds everything in
+        % QuickTrack setup, the scale, the tracking area, the mask and the sliders. The setup in use is kept up to date
+        % whenever the settings are saved, so whatever he changes in the OFT stays with the OFT. The empty box photo
+        % is not part of it: it already belongs to the Day (OFT, EZM, TrainD1) and the date.
+        function f = trkSetupFields(~)
+            f = {'pxPerCmCam', 'calibrated', 'calibratedAt', 'calibCm', 'area', 'K', 'MinContrast', 'RelContrast', ...
+                 'MinArea', 'MaxJump', 'SmoothWin', 'Mode', 'entryMinSec', 'mousePx2'};
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam on 5th, 2026-12-09, to "Auto ... would set all the size rules from that mouse, so tracking works
+        % even if the scale is off": "ok this is probably good") the tracker's MouseScale from the mouse Auto last
+        % measured and the scale in use. 1 (no change) unless that mouse measures under a real mouse's size, which
+        % means the scale is off for this arena. say = log it (after an Auto look)
+        function applyMouseScale(app, say)
+            if nargin < 2, say = false; end
+            L = app.Live; if isempty(L) || ~isvalid(L), return; end
+            T = app.P.trk; a = NaN; if isfield(T, 'mousePx2'), a = T.mousePx2; end
+            pxcm = T.pxPerCmCam * 640 / 1024;
+            old = L.MouseScale;
+            L.MouseScale = FcxdLiveTracker.mouseScale(a, pxcm, L.RefMouseCm2);
+            if say && L.MouseScale < 1
+                app.logMsg(sprintf(['The mouse measures %.1f cm%s at %.1f px/cm, smaller than any mouse: the scale looks ' ...
+                    'off for this arena. Until you calibrate it, the tracker judges the mouse''s size as if the scale ' ...
+                    'were %.1f px/cm, so it can still find the mouse after losing it. Distances, speed and freezing stay ' ...
+                    'on %.1f px/cm.'], a / pxcm ^ 2, char(178), pxcm, pxcm * sqrt(L.MouseScale), pxcm));
+            elseif say && old < 1 && L.MouseScale == 1
+                app.logMsg('The mouse measures a normal size at this scale: the tracker''s size rules are back to the scale.');
+            end
+        end
+
+        function trkSetupInit(app)
+            % the first time: one setup called "FCXD box", holding the settings as they are
+            if ~isfield(app.P, 'trkSetups') || ~isstruct(app.P.trkSetups) || isempty(app.P.trkSetups)
+                app.P.trkSetups = struct('name', {}, 'saved', {}, 'trk', {}, 'exclude', {});
+                app.P.trkSetup = 'FCXD box';
+                app.trkSetupStore();
+            end
+            if ~isfield(app.P, 'trkSetup') || ~any(strcmp({app.P.trkSetups.name}, app.P.trkSetup))
+                app.P.trkSetup = app.P.trkSetups(1).name;
+            end
+            app.trkSetupShow();
+        end
+
+        function trkSetupStore(app)
+            % the settings as they are now, into the setup in use
+            if ~isfield(app.P, 'trkSetup') || isempty(app.P.trkSetup) || ~isstruct(app.P.trk), return; end
+            T = struct();
+            for f = app.trkSetupFields()
+                if isfield(app.P.trk, f{1}), T.(f{1}) = app.P.trk.(f{1}); end
+            end
+            E = struct('name', app.P.trkSetup, 'saved', datestr(now, 'yyyy-mm-dd HH:MM'), 'trk', T, ...
+                'exclude', sparse(logical(full(app.P.trkExclude))));
+            k = find(strcmp({app.P.trkSetups.name}, app.P.trkSetup), 1);
+            if isempty(k), k = numel(app.P.trkSetups) + 1; end
+            app.P.trkSetups(k) = E;
+        end
+
+        function trkSetupPick(app, name)
+            % the dropdown: another saved setup, or "New setup..." (a new one from the settings as they are now)
+            if strcmp(name, app.P.trkSetup), return; end
+            if app.Running
+                app.say('A session is running: pick the setup between sessions.', 'Setup'); app.trkSetupShow(); return;
+            end
+            app.trkSetupStore();                               % the old one keeps what was changed in it
+            if strcmp(name, FCXD_SVv1.NewSetupItem)
+                nm = '';
+                if ~app.Quiet
+                    a = inputdlg('Name of the new setup (e.g. OFT, EZM):', 'New setup', [1 40], {''});
+                    if ~isempty(a), nm = strtrim(a{1}); end
+                end
+                if isempty(nm), app.trkSetupShow(); return; end
+                app.trkSetupNew(nm);
+                return;
+            end
+            k = find(strcmp({app.P.trkSetups.name}, name), 1);
+            if isempty(k), app.trkSetupShow(); return; end
+            E = app.P.trkSetups(k);
+            for f = fieldnames(E.trk)', app.P.trk.(f{1}) = E.trk.(f{1}); end
+            app.P.trkExclude = E.exclude;
+            app.P.trkSetup = name;
+            app.trkApplyToTracker();
+            app.logMsg(sprintf('QuickTrack setup "%s" (saved %s): %.1f px/cm, Min size %s.', name, E.saved, ...
+                app.P.trk.pxPerCmCam * 640 / 1024, app.trkValueText('MinArea', app.P.trk.MinArea)));
+            app.trkSetupShow();
+            app.saveSettings();
+        end
+
+        function trkSetupNew(app, nm)
+            % a new setup, starting from the settings as they are now; Sam then calibrates and draws for that arena
+            nm = regexprep(nm, '[\\/:*?"<>|]', '');
+            if any(strcmp({app.P.trkSetups.name}, nm))
+                app.say(sprintf('There is already a setup called "%s". Pick it from the list.', nm), 'New setup');
+                app.trkSetupShow(); return;
+            end
+            app.P.trkSetup = nm;
+            app.trkSetupStore();
+            app.logMsg(sprintf('New QuickTrack setup "%s", from the settings in use. Calibrate it for this arena.', nm));
+            app.trkSetupShow();
+            app.saveSettings();
+        end
+
+        function trkApplyToTracker(app)
+            % app.P.trk and the mask into the live tracker and the panel, as initLiveTracking does at start-up
+            T = app.P.trk; L = app.Live;
+            if isempty(L) || ~isvalid(L), return; end
+            for f = {'K', 'MinContrast', 'RelContrast', 'MinArea', 'MaxJump', 'SmoothWin', 'Mode'}
+                if isfield(T, f{1}), L.O.(f{1}) = T.(f{1}); end
+            end
+            L.rebuild();
+            L.PxPerCm = T.pxPerCmCam; L.Calibrated = logical(T.calibrated);
+            if isfield(T, 'entryMinSec'), L.EntryMinSec = T.entryMinSec; end
+            if size(T.area, 1) >= 3, L.setArea(T.area); else, L.setArea([]); end
+            ex = app.P.trkExclude;
+            if ~isempty(ex) && isequal(size(ex), [L.CamSize(2) L.CamSize(1)]), L.setExclude(full(ex)); else, L.setExclude([]); end
+            try if isfield(app.U, 'setup') && isfield(app.U.setup, 'entryMin'), app.U.setup.entryMin.Value = T.entryMinSec; end, catch, end
+            app.applyMouseScale();
+            app.syncSetupControls();
+            try app.rerenderSetup(); catch, end
+        end
+
+        function trkSetupShow(app)
+            % the dropdown in step 1 shows the saved setups and the one in use
+            if ~isfield(app.U, 'setup') || ~isfield(app.U.setup, 'setupDD') || ~isvalid(app.U.setup.setupDD), return; end
+            dd = app.U.setup.setupDD;
+            names = {app.P.trkSetups.name};
+            if isempty(names), return; end
+            dd.Items = [names, {FCXD_SVv1.NewSetupItem}];
+            if any(strcmp(names, app.P.trkSetup)), dd.Value = app.P.trkSetup; end
+            k = find(strcmp(names, app.P.trkSetup), 1);
+            if ~isempty(k)
+                dd.Tooltip = sprintf(['"%s": its scale, tracking area, mask and sliders come back when you pick it. ' ...
+                    'Saved %s. Whatever you change now is kept in it.'], names{k}, app.P.trkSetups(k).saved);
+            end
+        end
+        %
 
         function onCamFrames(app, fr, t, k, rec)
             % camera hook: recorded frames -> tracker (+ tiles twice a second); idle frames -> Setup views
@@ -2950,6 +3215,20 @@ classdef FCXD_SVv1 < handle
             T(6).title.Text = ' FREEZING ';
             T(6).sub.Interpreter = 'html';
             T(6).sub2.FontWeight = 'normal';
+            %
+            % SV, December 8, 2026: I added
+            % (v1.7.8, Sam: "build this functionality into the shocks avoided panel in the run tab. just have a button that
+            % becomes active at the end of the session called 'review' that pulls up this seperate page where i can review
+            % the successful shocks". The count and a Review button share the tile's second row)
+            vg = uigridlayout(T(7).grid, [1 2]); vg.Padding = [0 0 0 0]; vg.ColumnSpacing = 4;
+            vg.ColumnWidth = {'1x', 56}; vg.BackgroundColor = C.panel / 255;
+            vg.Layout.Row = 2; vg.Layout.Column = 1;
+            T(7).val.Parent = vg; T(7).val.Layout.Row = 1; T(7).val.Layout.Column = 1;
+            app.U.shockReview = uibutton(vg, 'Text', 'Review', 'FontSize', 10, 'Enable', 'off', ...
+                'Tooltip', ['Watch every shock of the session (1 s before to 1 s after) and correct Avoided / Shocked. ' ...
+                'Active once the session has ended; opens when its video is made.'], ...
+                'ButtonPushedFcn', @(~, ~) app.reviewShocks());
+            app.U.shockReview.Layout.Row = 1; app.U.shockReview.Layout.Column = 2;
             %
             app.U.tiles = T;
             app.U.tileGrid = st;
@@ -3777,6 +4056,7 @@ classdef FCXD_SVv1 < handle
         function finishHide(app)
             if ~isempty(app.Fin.ui) && isvalid(app.Fin.ui.panel), app.Fin.ui.panel.Visible = 'off'; end
             app.winKeys(false);   % SV, November 16, 2026: I added (v1.6.6: Enter / Esc belong to the window)
+            app.doneClock(false); % SV, December 8, 2026: I added (v1.7.8: the end window's clock stops with it)
         end
         %
 
@@ -4774,8 +5054,65 @@ classdef FCXD_SVv1 < handle
             app.winLayout(false, true);
             F.panel.Visible = 'on';
             app.winKeys(true);
+            % SV, December 8, 2026: I added
+            % (v1.7.8, Sam: "on the expeiment completed popup window, show a timer so i know how long it has been over for")
+            % The bottom line counts up from the session's end (the camera stop in its .mat, else now): "Ended 4:32 ago".
+            endAt = now;
+            try
+                if ~isempty(R.matPath) && isfile(R.matPath)
+                    T = load(R.matPath, 'ts');
+                    if isfield(T.ts, 'camera_off') && numel(T.ts.camera_off) == 6, endAt = datenum(T.ts.camera_off); end
+                end
+            catch
+            end
+            app.DoneAt = min(endAt, now); app.DoneHint = F.timer.Text;
+            app.doneClock(true);
+            %
             drawnow;
         end
+
+        % SV, December 8, 2026: I added
+        function doneClock(app, on)
+            % (v1.7.8) the end window's "Ended m:ss ago" line: a 1-s timer that runs only while that window shows
+            if ~isempty(app.DoneTimer)
+                try stop(app.DoneTimer); delete(app.DoneTimer); catch, end
+            end
+            app.DoneTimer = [];
+            % the line is the window's small grey hint line in its other modes: bigger and bold only for the clock
+            % (Sam wants to see how long it has been over), its own look back when the clock stops
+            try
+                L = app.Fin.ui.timer;
+                look = getappdata(L, 'doneLook');
+                if on
+                    if isempty(look), setappdata(L, 'doneLook', {L.FontSize, L.FontWeight, L.FontColor}); end
+                    L.FontSize = 14; L.FontWeight = 'bold'; L.FontColor = [0.92 0.92 0.92];
+                elseif ~isempty(look)
+                    L.FontSize = look{1}; L.FontWeight = look{2}; L.FontColor = look{3};
+                    rmappdata(L, 'doneLook');
+                end
+            catch
+            end
+            if ~on, return; end
+            app.doneTick();
+            app.DoneTimer = timer('ExecutionMode', 'fixedRate', 'Period', 1, 'BusyMode', 'drop', ...
+                'Name', 'FCXD_SVv1 ended clock', 'TimerFcn', @(t, ~) app.doneTick(t));
+            start(app.DoneTimer);
+        end
+
+        function doneTick(app, t)
+            % one second of the end window's clock; the window gone or reused (a new session's start): the clock stops
+            try
+                F = app.Fin.ui;
+                if ~strcmp(app.Fin.mode, 'done') || isempty(F) || ~isvalid(F.panel) || ~strcmp(F.panel.Visible, 'on')
+                    if nargin > 1, stop(t); end
+                    return;
+                end
+                s = max(0, round((now - app.DoneAt) * 86400));
+                F.timer.Text = sprintf('Ended %s ago   %s   %s', FCXD_SVv1.agoText(s), char(183), app.DoneHint);
+            catch
+            end
+        end
+        %
 
         function winKeys(app, on)
             % Enter / Esc for the window's buttons while it asks ('ask', 'done'); off otherwise
@@ -4866,12 +5203,44 @@ classdef FCXD_SVv1 < handle
 
         % SV, November 13, 2026: I added
         % ======================================================= one empty box photo per day (v1.6.5, Sam)
+        % SV, December 9, 2026: I added
+        % (v1.7.8) the ID-folder switch (Session panel, "Folders from the ID"), and the Experiment ID read with it
+        function tf = idFoldersOn(app)
+            tf = ~isfield(app.P, 'idFolders') || logical(app.P.idFolders);
+        end
+
+        function I = parseId(app, id)
+            I = fcxd_parse_id(id, struct('idFolders', app.idFoldersOn()));
+        end
+
+        function showIdHint(app)
+            % the two grey lines under the Experiment ID: Sam's own two lines while the switch is on (word for word,
+            % T19), and what an ID looks like when it is off
+            if ~isfield(app.U, 'idHint') || ~isvalid(app.U.idHint), return; end
+            if app.idFoldersOn()
+                app.U.idHint.Text = ['experiment_subject_condition_day_initials_MonDD' newline ...
+                    '(e.g. PVFP_01_tms_TrainD1_SV_Nov12)'];
+            else
+                app.U.idHint.Text = ['Any ID ("ID folders" is off).' newline ...
+                    'Saved in Record to\<the ID>\'];
+            end
+        end
+        %
+
         function k = dayKey(app)
             % the experimental day the photo belongs to: the ID's Day (TrainD1, ...; "test" for test runs) + the date
             d = '';
             try
-                I = fcxd_parse_id(app.P.exp_ID);
-                if isfield(I, 'isTest') && I.isTest, d = 'test'; elseif I.ok, d = I.day; end
+                % SV, December 9, 2026: I changed
+                % I = fcxd_parse_id(app.P.exp_ID);
+                % if isfield(I, 'isTest') && I.isTest, d = 'test'; elseif I.ok, d = I.day; end
+                % to this:  (v1.7.8: with the ID-folder switch off there is no Day, so one photo serves the whole
+                % date ("any"), as one photo serves all sessions of one Day in Sam's own format)
+                I = app.parseId(app.P.exp_ID);
+                if isfield(I, 'isTest') && I.isTest, d = 'test'; elseif I.ok && ~isempty(I.day), d = I.day;
+                elseif I.ok, d = 'any';
+                end
+                %
             catch
             end
             k = sprintf('%s_%s', d, datestr(now, 'yyyymmdd'));
@@ -4880,6 +5249,7 @@ classdef FCXD_SVv1 < handle
         function n = dayName(app)
             n = strtok(app.dayKey(), '_');
             if isempty(n), n = 'today'; end
+            if strcmp(n, 'any'), n = 'today'; end   % SV, December 9, 2026: I added (v1.7.8: the switch off, see dayKey)
         end
 
         function ok = dayPhoto(app)
@@ -4950,8 +5320,14 @@ classdef FCXD_SVv1 < handle
             S = app.U.setup; st = FCXD_SVv1.ifelse(on, 'off', 'on');
             for f = fieldnames(S.sl)'
                 S.sl.(f{1}).s.Enable = st; S.sl.(f{1}).auto.Enable = st;
+                % SV, December 9, 2026: I added  (v1.7.8: the - and + wait for the session's end too)
+                if isfield(S.sl.(f{1}), 'minus'), S.sl.(f{1}).minus.Enable = st; S.sl.(f{1}).plus.Enable = st; end
             end
-            for f = {'eb', 'areaRect', 'areaEll', 'areaEdit', 'areaDel', 'calib', 'test'}
+            % SV, December 9, 2026: I changed
+            % for f = {'eb', 'areaRect', 'areaEll', 'areaEdit', 'areaDel', 'calib', 'test'}
+            % to this:  (v1.7.8: + Auto all)
+            for f = {'eb', 'areaRect', 'areaEll', 'areaEdit', 'areaDel', 'calib', 'test', 'autoAll'}
+            %
                 if isfield(S, f{1}) && isvalid(S.(f{1})), S.(f{1}).Enable = st; end
             end
             if on
@@ -5034,7 +5410,11 @@ classdef FCXD_SVv1 < handle
             %
             L.RowSpacing = 4; L.Padding = [8 8 8 8];
             hdr = @(txt) uilabel(L, 'Text', txt, 'FontColor', mu, 'FontSize', 10, 'FontName', 'Segoe UI Semibold');
-            hdr('1. EMPTY BOX (before the mouse goes in)');
+            % SV, December 9, 2026: I changed
+            % hdr('1. EMPTY BOX (before the mouse goes in)');
+            % to this:  (v1.7.8, Sam's layout pick B: the steps in the order he does them, see setupOrderB below)
+            S.hEb = hdr('2. EMPTY BOX PHOTO');
+            %
             S.eb = uibutton(L, 'Text', 'Empty box photo', 'ButtonPushedFcn', @(~, ~) app.emptyBoxPhoto());
             % SV, November 18, 2026: I changed
             % S.ebThumb = uiimage(L, 'ScaleMethod', 'fit');
@@ -5050,7 +5430,12 @@ classdef FCXD_SVv1 < handle
                 'WordWrap', 'on', 'VerticalAlignment', 'center');
             %
             S.ebInfo = uilabel(L, 'Text', '', 'FontSize', 10, 'FontColor', mu);
-            hdr('2. FILTER (BIOBSERVE "Filters and Objects")');
+            S.ebRow = tg2;   % SV, December 9, 2026: I added (v1.7.8: a handle, for the layout pass)
+            % SV, December 9, 2026: I changed
+            % hdr('2. FILTER (BIOBSERVE "Filters and Objects")');
+            % to this:  (v1.7.8, pick B)
+            S.hTune = hdr('5. FINE TUNING (BIOBSERVE "Filters and Objects")');
+            %
             S.sl = struct();
             % SV, November 13, 2026: I changed
             % spec = {'K', 'Threshold', [1 10]; 'RelContrast', 'Animal filter', [0.05 0.6]; ...
@@ -5095,16 +5480,35 @@ classdef FCXD_SVv1 < handle
                 % fixed ranges are no longer used. Only real limits stay, e.g. Animal filter up to 100% of the floor)
                 v0 = FcxdLiveTracker.defaultOptions().(nm);
                 if isstruct(app.P.trk) && isfield(app.P.trk, nm), v0 = app.P.trk.(nm); end
-                s = uislider(g, 'Limits', FcxdLiveTracker.sliderRange(nm, v0), 'MajorTicks', [], 'MinorTicks', [], ...
+                % SV, December 9, 2026: I changed
+                % s = uislider(g, 'Limits', FcxdLiveTracker.sliderRange(nm, v0), 'MajorTicks', [], 'MinorTicks', [], ...
+                %     'ValueChangedFcn', @(src, ~) app.trkSlider(nm, src.Value));
+                % %
+                % s.Layout.Row = 2; s.Layout.Column = [1 3];
+                % to this:
+                % (v1.7.8, Sam 2026-12-09: "all the drag bard (which should have a - and one end and a + at the other
+                % end so you can change it unit by unit". The slider sits between a - and a + that move it one step,
+                % see trkNudge for the step of each)
+                rg = uigridlayout(g, [1 3]); rg.Layout.Row = 2; rg.Layout.Column = [1 3];
+                rg.ColumnWidth = {20, '1x', 20}; rg.ColumnSpacing = 4; rg.Padding = [0 0 0 0]; rg.BackgroundColor = pn;
+                mn = uibutton(rg, 'Text', char(8722), 'FontSize', 12, 'Tooltip', 'One step down', ...
+                    'ButtonPushedFcn', @(~, ~) app.trkNudge(nm, -1));
+                s = uislider(rg, 'Limits', FcxdLiveTracker.sliderRange(nm, v0), 'MajorTicks', [], 'MinorTicks', [], ...
                     'ValueChangedFcn', @(src, ~) app.trkSlider(nm, src.Value));
+                pl = uibutton(rg, 'Text', '+', 'FontSize', 12, 'Tooltip', 'One step up', ...
+                    'ButtonPushedFcn', @(~, ~) app.trkNudge(nm, 1));
                 %
-                s.Layout.Row = 2; s.Layout.Column = [1 3];
                 a = uibutton(g, 'Text', 'Auto', 'FontSize', 10, 'ButtonPushedFcn', @(~, ~) app.trkAuto(nm));
                 a.Layout.Row = 2; a.Layout.Column = 4;
                 h = uilabel(g, 'Text', FCXD_SVv1.trkHelpText(nm), 'FontSize', 10, 'FontColor', tx, 'WordWrap', 'on', ...
                     'VerticalAlignment', 'top', 'BackgroundColor', C.bg / 255, 'Visible', 'off');
                 h.Layout.Row = 3; h.Layout.Column = [1 4];
-                S.sl.(nm) = struct('s', s, 'v', v, 'q', q, 'auto', a, 'help', h, 'grid', g, 'row', 5 + k);
+                % SV, December 9, 2026: I changed
+                % S.sl.(nm) = struct('s', s, 'v', v, 'q', q, 'auto', a, 'help', h, 'grid', g, 'row', 5 + k);
+                % to this:  (v1.7.8: + the - and + buttons; 'row' is set again by the layout pass, setupOrderB)
+                S.sl.(nm) = struct('s', s, 'v', v, 'q', q, 'auto', a, 'help', h, 'grid', g, 'row', 5 + k, ...
+                    'minus', mn, 'plus', pl);
+                %
             end
             try L.Scrollable = 'on'; catch, end      % an open explanation can make the panel taller than the window
             rl = L.RowHeight; for k = 1:size(spec, 1), rl{5 + k} = 36; end; L.RowHeight = rl;
@@ -5121,7 +5525,11 @@ classdef FCXD_SVv1 < handle
             % to this:
             % (v1.6.2, Sam's pick C, BIOBSERVE's way: the tracking area is a rectangle or ellipse, dragged on
             % the empty-box photo; outside it is never tracked. The brush is its own section, for spots)
-            hdr('3. TRACKING AREA (only inside is tracked)');
+            % SV, December 9, 2026: I changed
+            % hdr('3. TRACKING AREA (only inside is tracked)');
+            % to this:  (v1.7.8, pick B: same number, now a handle)
+            S.hArea = hdr('3. TRACKING AREA (only inside is tracked)');
+            %
             % SV, November 13, 2026: I changed
             % g = uigridlayout(L, [1 3]); g.Padding = [0 0 0 0]; g.ColumnSpacing = 4; g.BackgroundColor = pn;
             % to this:  (v1.6.5: + Edit and Delete, see below)
@@ -5155,7 +5563,13 @@ classdef FCXD_SVv1 < handle
                 'Tooltip', ['Keep the tracking area on the floor. A wall a light shines on looks like a mouse whenever ' ...
                 'the mouse blocks the light (the wall beside the reward port).']);
             %
-            hdr('4. MASK (paint black = never tracked)');
+            S.areaGrid = S.areaRect.Parent;   % SV, December 9, 2026: I added (v1.7.8: handles, for the layout pass)
+            S.areaNote = findobj(L.Children, 'flat', 'Text', 'Floor only, never onto a lit wall (press, drag, let go)');
+            % SV, December 9, 2026: I changed
+            % hdr('4. MASK (paint black = never tracked)');
+            % to this:  (v1.7.8, pick B: the mask is part of step 3, so no number of its own)
+            S.hMask = hdr('MASK (paint black = never tracked)');
+            %
             g = uigridlayout(L, [1 4]); g.Padding = [0 0 0 0]; g.ColumnSpacing = 4; g.BackgroundColor = pn;
             %
             % SV, November 13, 2026: I changed
@@ -5176,16 +5590,34 @@ classdef FCXD_SVv1 < handle
             S.bSize = uislider(g, 'Limits', [5 200], 'Value', app.Brush.size, 'MajorTicks', [], 'MinorTicks', [], ...
                 'ValueChangedFcn', @(src, ~) app.setBrushSize(src.Value));
             S.bSize.Layout.Row = 2; S.bSize.Layout.Column = [1 2];
+            S.maskGrid = S.bSquare.Parent; S.brushGrid = S.bSize.Parent;   % SV, December 9, 2026: I added (v1.7.8: handles)
             % SV, November 13, 2026: I changed
             % S.calib = uibutton(L, 'state', 'Text', 'Calibrate: line along the 7 cm platform', ...
             %     'Tooltip', 'Click both ends of something of known length (the platform edge, 7 cm)', ...
             %     'ValueChangedFcn', @(s, ~) app.setTool(FCXD_SVv1.ifelse(s.Value, 'calib', 'brush')));
             % to this:
             % (v1.6.2: its own section; pressed again = back to the live picture)
-            hdr('5. SCALE');
-            S.calib = uibutton(L, 'state', 'Text', 'Calibrate: drag along the 7 cm platform edge', ...
-                'Tooltip', 'Drag along something of known length (the platform edge, 7 cm), or click both ends', ...
+            % SV, December 9, 2026: I changed
+            % hdr('5. SCALE');
+            % to this:  (v1.7.8, pick B: the scale comes first, Sam: "so the calibrate, then empty box pic, then ...")
+            S.hScale = hdr('1. SCALE');
+            %
+            % SV, December 9, 2026: I changed
+            % S.calib = uibutton(L, 'state', 'Text', 'Calibrate: drag along the 7 cm platform edge', ...
+            %     'Tooltip', 'Drag along something of known length (the platform edge, 7 cm), or click both ends', ...
+            %     'ValueChangedFcn', @(s, ~) app.setTool(FCXD_SVv1.ifelse(s.Value, 'calib', 'view')));
+            % to this:
+            % (v1.7.8: the scale is set per setup, not only in the FCXD box. On 2026-12-09 the 5th Flr rig ran an
+            % OFT and an EZM with the FCXD box's scale still in force, which left the tracker unable to recover
+            % the mouse after it lost it. The button now says that any known length works, and pressing it takes
+            % a fresh picture so a ruler can be laid in the box)
+            S.calib = uibutton(L, 'state', 'Text', 'Calibrate: drag along a known length', ...
+                'Tooltip', ['Drag along anything whose real length you know, then type the cm: the 7 cm platform ' ...
+                'edge in the FCXD box, or a ruler, the arena wall or the maze width in another setup. Pressing ' ...
+                'it takes a fresh picture, so a ruler you lay in the box now is visible. Redo it whenever the ' ...
+                'camera moves or the arena changes.'], ...
                 'ValueChangedFcn', @(s, ~) app.setTool(FCXD_SVv1.ifelse(s.Value, 'calib', 'view')));
+            %
             %
             S.calibInfo = uilabel(L, 'Text', '', 'FontSize', 10, 'FontColor', mu);
             S.test = uibutton(L, 'Text', 'Test 10 s', 'ButtonPushedFcn', @(~, ~) app.startTrkTest(10));
@@ -5195,7 +5627,11 @@ classdef FCXD_SVv1 < handle
             % for at least 1sec for it to count as either"; pick: a setting, default 1 s, entries only). Two rows before
             % the note (which keeps the stretchy last row).
             rl = L.RowHeight; L.RowHeight = [rl(1:end - 1), {18, 26}, rl(end)];
-            hdr('6. ROI ENTRIES');
+            % SV, December 9, 2026: I changed
+            % hdr('6. ROI ENTRIES');
+            % to this:  (v1.7.8, pick B: same number, now a handle)
+            S.hRoi = hdr('6. ROI ENTRIES');
+            %
             g = uigridlayout(L, [1 3]); g.Padding = [0 0 0 0]; g.ColumnSpacing = 6; g.BackgroundColor = pn;
             g.ColumnWidth = {'fit', 64, '1x'};
             uilabel(g, 'Text', 'Count an entry or exit after', 'FontSize', 11, 'FontColor', tx);
@@ -5214,6 +5650,63 @@ classdef FCXD_SVv1 < handle
             S.note = uilabel(L, 'Text', sprintf(['Then Confirm: dots + live numbers under the camera.\n' ...
                 'Settings are kept for the next session (like the ROIs).']), ...
                 'FontSize', 10, 'FontColor', mu, 'VerticalAlignment', 'top', 'WordWrap', 'on');
+            %
+            % SV, December 9, 2026: I added
+            % (v1.7.8, Sam 2026-12-09: "the settings should be organized in the order with which they are done. so the
+            % calibrate, then empty box pic, then tracking area, then the 10sec auto test thing, then all the drag bard
+            % ..., then the ROI entry count, then the confirm button". He picked layout B of
+            % Graphics\Explainers - FCXD QuickTrack\quicktrack_panel_order_A_B (2026-12-09): two stage headings, Auto all
+            % above the sliders it sets, Test 10 s at the end as the check, Confirm last. The controls above are built
+            % as before; this pass only puts them in that order, adds what is new, and moves Confirm from the top bar.)
+            S.roiGrid = S.entryMin.Parent;
+            % (Sam: "can the scales be based on pixel size instead of cm so that i dont have to calibrate every time?"
+            % Pick 1B: a saved setup per arena, picked here, see trkSetupPick)
+            sr = uigridlayout(L, [1 2]); sr.Padding = [0 0 0 0]; sr.ColumnSpacing = 6; sr.BackgroundColor = pn;
+            sr.ColumnWidth = {'fit', '1x'};
+            uilabel(sr, 'Text', 'Setup', 'FontSize', 11, 'FontColor', tx);
+            S.setupDD = uidropdown(sr, 'Items', {'FCXD box', FCXD_SVv1.NewSetupItem}, 'Value', 'FCXD box', ...
+                'ValueChangedFcn', @(s, ~) app.trkSetupPick(s.Value));
+            S.setupRow = sr;
+            stg = @(txt) uilabel(L, 'Text', txt, 'FontColor', [0.47 0.86 1], 'FontSize', 10, 'FontWeight', 'bold');
+            S.stage1 = stg('BEFORE THE MOUSE GOES IN');
+            S.stage2 = stg('WITH THE MOUSE IN');
+            S.hAuto = hdr('4. SET EVERYTHING FROM THE MOUSE');
+            % (Sam: "could you make a button that auto-sets all the sliders for the best tracking based on 10 or 20sec
+            % or however long of watching?" It presses the five Auto buttons at once, so it sets them the same way)
+            S.autoAll = uibutton(L, 'Text', 'Auto all: watch 10 s and set everything', 'FontWeight', 'bold', ...
+                'Tooltip', ['With the mouse in the box, watches it for 10 s and sets all five sliders below from what ' ...
+                'it sees, the same way each slider''s own Auto does. Then check with Test 10 s at the end.'], ...
+                'ButtonPushedFcn', @(~, ~) app.trkAutoAll());
+            S.autoInfo = uilabel(L, 'Text', 'Mouse in the box, then press it. It sets the five sliders below.', ...
+                'FontSize', 10, 'FontColor', mu, 'WordWrap', 'on', 'VerticalAlignment', 'top');
+            % (Sam, EZM, 2026-12-09: "do i need to set an ROI for it to work? i dont get it". No: say so)
+            S.roiNote = uilabel(L, 'Text', 'Tracking needs no ROIs. ROIs only score the zones.', ...
+                'FontSize', 10, 'FontColor', mu);
+            S.hCheck = hdr('7. CHECK, THEN FINISH');
+            % (Sam: "is this what the 10sec button does?" It is not: it only measures. Its tooltip now says so)
+            S.test.Tooltip = ['Watches 10 s with the settings as they are and says how much of the time the mouse was ' ...
+                'tracked. It changes nothing. Auto all (step 4) is the button that sets the sliders.'];
+            S.spacer = uilabel(L, 'Text', '');
+            % Confirm leaves the top bar for the end of the steps; its column there closes up
+            S.tabRun.Parent = L;
+            S.tabRun.FontWeight = 'bold'; S.tabRun.BackgroundColor = [0.14 0.25 0.17]; S.tabRun.FontColor = [0.84 1 0.88];
+            tg.ColumnWidth{2} = 0;
+            order = {S.stage1, 20; S.hScale, 18; S.setupRow, 26; S.calib, 26; S.calibInfo, 16; ...
+                     S.hEb, 18; S.eb, 26; S.ebRow, 64; S.ebInfo, 16; ...
+                     S.hArea, 18; S.areaGrid, 26; S.areaNote, 16; S.hMask, 16; S.maskGrid, 26; S.brushGrid, 34; ...
+                     S.stage2, 20; S.hAuto, 18; S.autoAll, 28; S.autoInfo, 28; S.hTune, 18};
+            nms = fieldnames(S.sl);
+            for k = 1:numel(nms), order(end + 1, :) = {S.sl.(nms{k}).grid, 36}; end %#ok<AGROW>
+            order = [order; {S.hRoi, 18; S.roiGrid, 26; S.roiNote, 16; S.hCheck, 18; S.test, 26; S.testInfo, 16; ...
+                     S.note, 30; S.tabRun, 30; S.spacer, '1x'}];
+            order = order(~cellfun(@isempty, order(:, 1)), :);
+            L.RowHeight = order(:, 2)';
+            for k = 1:size(order, 1)
+                order{k, 1}.Layout.Row = k; order{k, 1}.Layout.Column = 1;
+            end
+            for k = 1:numel(nms)                                   % trkHelp opens a slider's row by its number
+                S.sl.(nms{k}).row = find(cellfun(@(h) isequal(h, S.sl.(nms{k}).grid), order(:, 1)), 1);
+            end
             %
             R = uigridlayout(sg, [2 2]); R.Layout.Row = 2; R.Layout.Column = 2;
             R.RowHeight = {'0.34x', '1x'}; R.BackgroundColor = bg; R.Padding = [0 0 0 0]; R.RowSpacing = 6; R.ColumnSpacing = 6;
@@ -5246,11 +5739,23 @@ classdef FCXD_SVv1 < handle
             S.resPts = line(ax, NaN, NaN, 'Color', C.tone / 255, 'LineWidth', 2, 'Marker', 'o', 'MarkerSize', 5, nh{:});
             S.resCur0 = line(ax, NaN, NaN, 'Color', [0 0 0], 'LineWidth', 3, nh{:});
             S.resCur = line(ax, NaN, NaN, 'Color', [1 1 1], 'LineWidth', 1.5, nh{:});
+            % SV, December 9, 2026: I added
+            % (v1.7.8, pick 3B) why the biggest dark shape is orange, readable, beside it in the large view (the
+            % filter thumbnail is too small for its own label)
+            S.resWhy = text(ax, NaN, NaN, '', 'Color', [1 0.84 0.54], 'FontName', 'Segoe UI Semibold', 'FontSize', 11, ...
+                'BackgroundColor', C.panel / 255, 'EdgeColor', [1 0.62 0.23], 'Margin', 3, ...
+                'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', nh{:});
+            %
             hold(ax, 'off');
             ax.CLim = [0 255]; ax.XLim = [0.5 cw + 0.5]; ax.YLim = [0.5 ch + 0.5];
             S.resAx = ax;
-            S.capLive = ['small: raw camera  |  filter: red = mouse, blue = background, black = excluded' ...
+            % SV, December 9, 2026: I changed
+            % S.capLive = ['small: raw camera  |  filter: red = mouse, blue = background, black = excluded' ...
+            %     '      large: result, MidBack (green) + head (white)'];
+            % to this:  (v1.7.8, pick B: red only for what the tracker took)
+            S.capLive = ['small: raw camera  |  filter: red = tracked, orange = dark but not tracked, black = excluded' ...
                 '      large: result, MidBack (green) + head (white)'];
+            %
             S.cap = uilabel(sg, 'Text', S.capLive, 'FontColor', mu, 'FontSize', 10);
             %
             S.cap.Layout.Row = 3; S.cap.Layout.Column = [1 2];
@@ -5410,10 +5915,104 @@ classdef FCXD_SVv1 < handle
             % to this:  (v1.6.5: Threshold = whole grey levels)
             if any(strcmp(name, {'MinContrast', 'MinArea', 'MaxJump', 'SmoothWin'})), v = round(v); end
             %
+            % SV, December 9, 2026: I added
+            % (v1.7.8) the tracking settings are now in the log. On 2026-12-09 the 5th Flr rig recorded a session
+            % at "mouse tracked 0%" because Min size was far too big, and the log never recorded what it was or
+            % where the value came from, so it could not be read back afterwards. Only real changes are logged,
+            % so dragging a slider does not fill the log.
+            old = NaN; if isfield(app.P.trk, name), old = app.P.trk.(name); end
+            if ~isequaln(old, v)
+                src = 'set by hand'; if app.TrkAutoSetting, src = 'Auto'; end
+                try
+                    app.logMsg(sprintf('Tracking setting %s: %s (%s).', name, app.trkValueText(name, v), src));
+                catch
+                    app.logMsg(sprintf('Tracking setting %s: %g (%s).', name, v, src));
+                end
+            end
+            %
             app.P.trk.(name) = v;
             app.Live.setOption(name, v);
             app.syncSetupControls();
             app.rerenderSetup();
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam 2026-12-09: "a - and one end and a + at the other end so you can change it unit by unit".
+        % One press = one step. The steps were in the layout picture he picked (B) and he left them: Threshold 1
+        % grey level, Animal filter 0.01, Min size 0.1 cm2, Max speed 5 cm/s, Smoothing 1 frame. Min size and Max
+        % speed are stored in px, so their step follows the scale; never less than 1 px)
+        function trkNudge(app, nm, dir)
+            L = app.Live; T = app.P.trk;
+            v = L.O.(nm);
+            pxcm = T.pxPerCmCam * 640 / 1024;
+            fps = 50; try fps = L.Fps; catch, end
+            switch nm
+                case 'MinContrast', st = 1;
+                case 'RelContrast', st = 0.01;
+                case 'MinArea',     st = max(1, 0.1 * pxcm ^ 2);
+                case 'MaxJump',     st = max(1, 5 * pxcm / fps);
+                case 'SmoothWin',   st = 1;
+                otherwise,          st = 1;
+            end
+            v = v + dir * st;
+            lim = FcxdLiveTracker.sliderLimits();
+            if isfield(lim, nm), v = min(max(v, lim.(nm)(1)), lim.(nm)(2)); end
+            if strcmp(nm, 'RelContrast'), v = round(v * 100) / 100; end
+            app.trkSlider(nm, v);
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam: "... (same with the volume baar)") the volume's - and +, 5% a press, kept within 0-100%
+        function volNudge(app, d)
+            v = min(100, max(0, round(app.P.volume + d)));
+            app.U.volSlider.Value = v;
+            app.U.volLabel.Text = sprintf('Volume %d%%', v);
+            app.setP('volume', v);
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam 2026-12-09: "could you make a button that auto-sets all the sliders for the best tracking
+        % based on 10 or 20sec or however long of watching?" It presses the five Auto buttons. Max speed and
+        % Smoothing are set at once from the scale and the frame rate; the other three share one 10 s look at the
+        % mouse, as Autos pressed together always have)
+        function trkAutoAll(app)
+            for nm = {'MaxJump', 'SmoothWin', 'MinContrast', 'RelContrast', 'MinArea'}
+                app.trkAuto(nm{1});
+            end
+            if isfield(app.U, 'setup') && isfield(app.U.setup, 'autoInfo')
+                if app.AutoLook.active
+                    app.U.setup.autoInfo.Text = 'Watching the mouse for 10 s...';
+                elseif ~app.Live.HasBg
+                    app.U.setup.autoInfo.Text = 'Take the empty box photo first (step 2), then put the mouse in.';
+                else
+                    app.U.setup.autoInfo.Text = 'Set from the look of the last minute. Check with Test 10 s.';
+                end
+            end
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8) one slider's value for the log, in the units the panel shows when the scale is known, and in
+        % raw units when it is not. Written out here rather than reusing syncSetupControls' formats, to leave
+        % that working code alone. Min size also keeps its raw px, which is what a bug report needs.
+        function s = trkValueText(app, name, v)
+            T = app.P.trk; sq = char(178);
+            pxcm = T.pxPerCmCam * 640 / 1024;
+            cal = isfield(T, 'calibrated') && T.calibrated && pxcm > 0;
+            switch name
+                case 'MinArea'
+                    if cal, s = sprintf('%.1f cm%s (%g px%s)', v / pxcm ^ 2, sq, v, sq);
+                    else,   s = sprintf('%g px%s (not calibrated)', v, sq);
+                    end
+                case 'MaxJump'
+                    fps = 50; try fps = app.Live.Fps; catch, end
+                    if cal, s = sprintf('%.0f cm/s', v / pxcm * fps);
+                    else,   s = sprintf('%g px per frame (not calibrated)', v);
+                    end
+                case 'SmoothWin',   s = sprintf('%g frames', v);
+                case 'MinContrast', s = sprintf('%g grey levels', v);
+                case 'RelContrast', s = sprintf('%.0f%% of the background', 100 * v);
+                otherwise,          s = sprintf('%g', v);
+            end
         end
 
         % SV, November 13, 2026: I added
@@ -5451,7 +6050,9 @@ classdef FCXD_SVv1 < handle
             pxcm = T.pxPerCmCam * 640 / 1024;
             if any(strcmp(nm, {'MaxJump', 'SmoothWin'}))
                 [v, why] = FcxdLiveTracker.autoValue(nm, struct(), pxcm, L.Fps);
+                app.TrkAutoSetting = true;      % SV, December 9, 2026: I added (v1.7.8: the log says Auto)
                 app.trkSlider(nm, v);
+                app.TrkAutoSetting = false;
                 app.trkHelp(nm, sprintf('Auto: %s (%s).', app.U.setup.sl.(nm).v.Text, why));
                 return;
             end
@@ -5478,6 +6079,56 @@ classdef FCXD_SVv1 < handle
             catch
             end
         end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, the 5th Flr rig on 2026-12-09: a 15 minute OFT session recorded with "mouse tracked 0%", and
+        % a 15 minute EZM with 1%. In both, Min size was far bigger than the mouse in that arena, and in the EZM
+        % the scale was still the FCXD box's, which left the tracker unable to find the mouse again once it lost
+        % it. Nothing warned him. Sam: "thats a HUGE problem".
+        % This looks at one picture with the settings exactly as they are, and says whether the mouse can be
+        % tracked at all. Read-only: the live tracker's own state is not touched.)
+        function R = trkLookNow(app)
+            R = struct('ok', true, 'nCand', 0, 'areaPx', NaN, 'areaCm', NaN, 'msg', '', 'title', '');
+            L = app.Live;
+            if isempty(L) || ~isvalid(L) || ~L.HasBg, return; end
+            img = app.H.cam.snapshot();
+            img = img(:, :, 1);
+            fr = reshape(img, size(img, 1), size(img, 2), 1, 1);
+            [S, Smax] = L.F.prepFrames(fr, L.P);
+            [M, ~, ~, BW] = L.F.processStack(S, L.P, false, Smax);
+            R.nCand = M(1, 1);
+            cc = bwconncomp(BW(:, :, 1), 8);
+            bigWork = 0;
+            if cc.NumObjects > 0, bigWork = max(cellfun(@numel, cc.PixelIdxList)); end
+            pxs2 = 1;                                     % work px^2 -> .mp4 px^2
+            if L.P.minArea > 0, pxs2 = L.O.MinArea / L.P.minArea; end
+            R.areaPx = bigWork * pxs2;
+            pxcm = app.P.trk.pxPerCmCam * 640 / 1024;
+            R.areaCm = R.areaPx / max(pxcm, eps) ^ 2;
+            sq = char(178);
+            if bigWork == 0
+                R.ok = false; R.title = 'Nothing to track';
+                R.msg = ['Nothing in the box stands out from the empty box photo, so there is nothing to track. ' ...
+                    'Is the mouse in? Is the empty box photo the one for this setup (take it again if the camera ' ...
+                    'or the arena moved)?'];
+            elseif R.nCand == 0
+                R.ok = false; R.title = 'The mouse is too small for "Min size"';
+                R.msg = sprintf(['The biggest thing in the box is %.0f px%s (%.1f cm%s), and "Min size" is set to ' ...
+                    '%.0f px%s (%.1f cm%s). Everything is being thrown away for being too small, so this session ' ...
+                    'would record with the mouse tracked 0%%.\n\nPut the mouse in the box and press Auto next to ' ...
+                    'Min size, then check the dots follow it before you launch.'], R.areaPx, sq, R.areaCm, sq, ...
+                    L.O.MinArea, sq, L.O.MinArea / max(pxcm, eps) ^ 2, sq);
+            elseif R.areaCm < L.PlausAreaCm2
+                % it tracks now, but the rules that find the mouse again after a loss are out of reach
+                R.ok = false; R.title = 'The scale looks wrong for this arena';
+                R.msg = sprintf(['The mouse measures %.1f cm%s at the current scale (%.1f px/cm), which is smaller ' ...
+                    'than a mouse really is. Tracking may start, but once the tracker loses the mouse it will not ' ...
+                    'be able to find it again, and the session can end with almost nothing tracked.\n\nPress ' ...
+                    '"Calibrate: drag along a known length", drag along something you can measure in this arena ' ...
+                    'and type its length in cm. Then press Auto next to Min size again.'], R.areaCm, sq, pxcm);
+            end
+        end
+        %
 
         function trkAutoFrame(app, fr)
             % one picture every 0.5 s for 10 s (20 pictures), then the look is worked out
@@ -5508,6 +6159,23 @@ classdef FCXD_SVv1 < handle
             for k = 1:numel(A.want), app.trkAutoApply(A.want{k}, R); end
             app.logMsg(sprintf('Auto look: mouse in %d of %d pictures, %.0f grey levels darker than the floor (%.0f), %.0f px%s.', ...
                 R.found, R.n, R.dark, R.floor, R.area, char(178)));
+            % SV, December 9, 2026: I added  (v1.7.8: the size rules follow the mouse when it measures too small, see
+            % FcxdLiveTracker.MouseScale; kept with the setup in use)
+            if R.n > 0 && R.found >= max(3, 0.5 * R.n)
+                app.P.trk.mousePx2 = R.area;
+                app.applyMouseScale(true);
+            end
+            %
+            % SV, December 9, 2026: I added  (v1.7.8: Auto all's line says what the look found, see trkAutoAll)
+            if isfield(app.U, 'setup') && isfield(app.U.setup, 'autoInfo')
+                if R.n > 0 && R.found >= max(3, 0.5 * R.n)
+                    app.U.setup.autoInfo.Text = sprintf('Set from the mouse at %s (seen in %d of %d pictures). Check with Test 10 s.', ...
+                        datestr(now, 'HH:MM'), R.found, R.n);
+                else
+                    app.U.setup.autoInfo.Text = 'No mouse found. Put the mouse in the box, then press Auto all again.';
+                end
+            end
+            %
         end
 
         function trkAutoApply(app, nm, R)
@@ -5520,7 +6188,11 @@ classdef FCXD_SVv1 < handle
             end
             T = app.P.trk;
             [v, why] = FcxdLiveTracker.autoValue(nm, R, T.pxPerCmCam * 640 / 1024, app.Live.Fps);
+            % SV, December 9, 2026: I added  (v1.7.8) so the log says the value came from Auto, not by hand
+            app.TrkAutoSetting = true;
             app.trkSlider(nm, v);
+            app.TrkAutoSetting = false;
+            %
             app.trkHelp(nm, sprintf('Auto: %s (%s; mouse seen in %d of %d pictures).', ...
                 app.U.setup.sl.(nm).v.Text, why, R.found, R.n));
         end
@@ -5633,6 +6305,23 @@ classdef FCXD_SVv1 < handle
             end
             if ~strcmp(tool, 'brush'), B.erase = false; end
             app.Brush = B;
+            % SV, December 9, 2026: I added
+            % (v1.7.8, Sam at the rig 2026-12-09: "thats not goigng to work bc you can see i laid a ruler down on
+            % the upper left feed, but the main feed that i draw on doesnt have it". Calibrate drew on the
+            % empty-box photo, taken before the ruler was there. It now takes a fresh picture when pressed, so
+            % anything laid in the box to measure against is visible to drag along. The empty-box photo itself is
+            % not touched, so the background the tracker uses stays clean.)
+            if strcmp(tool, 'calib')
+                try
+                    app.CalibFrame = app.H.cam.snapshot();
+                catch e
+                    app.CalibFrame = [];
+                    app.logMsg(['Calibrate: could not take a fresh picture, using the empty-box photo. ' e.message]);
+                end
+            else
+                app.CalibFrame = [];
+            end
+            %
             if isfield(app.U, 'setup')
                 S = app.U.setup;
                 % SV, November 13, 2026: I changed
@@ -5838,6 +6527,14 @@ classdef FCXD_SVv1 < handle
             % the large Setup view while drawing: the empty-box photo (a still), black where painted
             if ~isfield(app.U, 'setup') || ~isfield(app.U.setup, 'resImg'), return; end
             S = app.U.setup; L = app.Live; cw = L.CamSize(1); ch = L.CamSize(2);
+            % SV, December 9, 2026: I added
+            % (v1.7.8) Calibrate draws on its own fresh picture (a ruler laid in the box), not the empty-box photo
+            if strcmp(app.Brush.tool, 'calib') && ~isempty(app.CalibFrame)
+                ph = app.CalibFrame(:, :, 1);
+                if ~isequal(size(ph), [ch cw]), ph = imresize(ph, [ch cw]); end
+                S.resImg.CData = ph; return;
+            end
+            %
             if ~isempty(app.TrkPhoto)
                 ph = app.TrkPhoto.img(:, :, 1);
             elseif ~isempty(app.LastSetupFrame)
@@ -5912,6 +6609,12 @@ classdef FCXD_SVv1 < handle
             else
                 src = 'the empty-box photo (a still)';
             end
+            % SV, December 9, 2026: I added
+            % (v1.7.8) Calibrate has its own fresh picture, so the caption must not call it the empty-box photo
+            if strcmp(B.tool, 'calib') && ~isempty(app.CalibFrame)
+                src = 'a picture taken just now (anything you laid in the box to measure is in it)';
+            end
+            %
             switch B.tool
                 case 'brush'
                     if B.erase, what = 'drag to erase black paint'; else, what = 'drag to paint black = never tracked'; end
@@ -6059,6 +6762,7 @@ classdef FCXD_SVv1 < handle
             app.P.trk.calibrated = true;
             app.P.trk.calibratedAt = datestr(now, 'yyyy-mm-dd HH:MM');
             app.Live.PxPerCm = d / cm; app.Live.Calibrated = true;
+            app.applyMouseScale();   % SV, December 9, 2026: I added (v1.7.8: the mouse-size check follows the new scale)
             app.logMsg(sprintf('Calibrated: %.0f camera px = %g cm -> %.1f px/cm in the .mp4.', d, cm, d / cm * 640 / 1024));
             % SV, November 13, 2026: I changed
             % app.setTool('brush');
@@ -6118,6 +6822,88 @@ classdef FCXD_SVv1 < handle
             %
         end
 
+        % SV, December 9, 2026: I added
+        % (v1.7.8, pick B for Sam's "only the mouse was highlighted red and the tracking was working well! but then ...
+        % the live tracking didn't start") the dark shapes of the filter view split in two: keep = the one holding the
+        % dot the tracker placed in this picture, rej = every other one. why = the reason for the biggest rejected
+        % shape: under Min size (the OFT on 2026-12-09), else not taken as the mouse (shape, place); at = its centre in
+        % work px [x y]. BW is the work grid, ih x iw the camera picture it covers.
+        function [keep, rej, why, at] = setupSplitBlobs(app, BW, ih, iw)
+            keep = false(size(BW)); rej = BW; why = ''; at = [NaN NaN];
+            cc = bwconncomp(BW, 8);
+            if cc.NumObjects == 0, return; end
+            L = app.Live; k = 0;
+            if L.N > 0 && L.OK(L.N) && isfinite(L.X(L.N))
+                fx = iw / size(BW, 2); fy = ih / size(BW, 1);
+                p = round([L.Y(L.N) / fy, L.X(L.N) / fx]);
+                p = min(max(p, [1 1]), size(BW));
+                lab = labelmatrix(cc); k = double(lab(p(1), p(2)));
+                if k == 0   % the dot (MidBack) can sit just outside its shape: take the nearest shape
+                    st = regionprops(cc, 'Centroid'); c = cat(1, st.Centroid);
+                    [dmin, k] = min(hypot(c(:, 1) - p(2), c(:, 2) - p(1)));
+                    if dmin > 0.1 * size(BW, 2), k = 0; end
+                end
+                if k > 0, keep(cc.PixelIdxList{k}) = true; rej(cc.PixelIdxList{k}) = false; end
+            end
+            % SV, December 10, 2026: I changed
+            % n = cellfun(@numel, cc.PixelIdxList); if k > 0, n(k) = 0; end
+            % to this:
+            % (v1.7.9, Sam: "the too small for mn size this is a good idea, but it jumps around a lot". With the mouse
+            % tracked, the biggest leftover was a sliver by the head in one picture and the tether in the next, and the
+            % label hopped between them. Pick B: no reason while a mouse is tracked. The leftovers stay orange)
+            if k > 0, return; end
+            n = cellfun(@numel, cc.PixelIdxList);
+            %
+            [big, j] = max(n);
+            if big >= 4                                   % a speck of a few pixels is not worth a label
+                if big < L.P.minArea, why = 'too small for Min size'; else, why = 'not taken as the mouse'; end
+                [r, c] = ind2sub(size(BW), cc.PixelIdxList{j});
+                at = [mean(c) mean(r)];
+            end
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8) the reason label drawn on the filter view, just under the shape it is about (above it near the
+        % bottom). Each text is rendered once and kept (SetupPills), as fcxd_overlay_pill renders through a figure.
+        % SV, December 10, 2026: I changed
+        % function fil = setupReasonPill(app, fil, why, at)
+        % to this:
+        % (v1.7.9, pick B: corner = true puts the label in the top-left corner, never on a shape)
+        function fil = setupReasonPill(app, fil, why, at, corner)
+            if nargin < 5, corner = false; end
+            %
+            key = matlab.lang.makeValidName(why);
+            if ~isfield(app.SetupPills, key)
+                try
+                    [rgb, a] = fcxd_overlay_pill(struct('text', why, 'color', [255 213 138], 'size', 8), 16);
+                    app.SetupPills.(key) = struct('rgb', rgb, 'a', a);
+                catch
+                    app.SetupPills.(key) = [];
+                end
+            end
+            P = app.SetupPills.(key);
+            % SV, December 10, 2026: I changed
+            % if isempty(P) || any(~isfinite(at)), return; end
+            % h = size(P.rgb, 1); w = size(P.rgb, 2);
+            % x = round(min(max(at(1) - w / 2, 1), size(fil, 2) - w + 1));
+            % y = round(at(2) + 10); if y + h - 1 > size(fil, 1), y = round(at(2) - 10 - h); end
+            % y = min(max(y, 1), size(fil, 1) - h + 1);
+            % to this:
+            if isempty(P) || (~corner && any(~isfinite(at))), return; end
+            h = size(P.rgb, 1); w = size(P.rgb, 2);
+            if corner
+                x = 3; y = 3;
+            else
+                x = round(min(max(at(1) - w / 2, 1), size(fil, 2) - w + 1));
+                y = round(at(2) + 10); if y + h - 1 > size(fil, 1), y = round(at(2) - 10 - h); end
+                y = min(max(y, 1), size(fil, 1) - h + 1);
+            end
+            if x + w - 1 > size(fil, 2) || y + h - 1 > size(fil, 1), return; end
+            %
+            if x < 1 || y < 1, return; end
+            fil = FcxdCamera.blendLabel(fil, P, x, y);
+        end
+
         function setupRender(app, g)
             % raw (small), filter (small: red = mouse, blue = background, black = excluded) and the
             % result (large: picture, mouse pixels in red, excluded black, area, dots, brush outline)
@@ -6130,12 +6916,63 @@ classdef FCXD_SVv1 < handle
             if L.HasBg && isfield(L.Last, 'BW') && ~isempty(L.Last.BW)
                 Sw = uint8(min(255, max(0, L.Last.S))); BW = L.Last.BW;
                 fil = cat(3, uint8(double(Sw) * 0.35), uint8(double(Sw) * 0.45), uint8(min(255, double(Sw) * 0.6 + 60)));
-                for c = 1:3, ch = fil(:, :, c); v = [220 40 40]; ch(BW) = v(c); ch(~m) = 0; fil(:, :, c) = ch; end
+                % SV, December 9, 2026: I changed
+                % for c = 1:3, ch = fil(:, :, c); v = [220 40 40]; ch(BW) = v(c); ch(~m) = 0; fil(:, :, c) = ch; end
+                % S.fil.ImageSource = fil;
+                % bwC = imresize(BW, [ih iw], 'nearest');
+                % for c = 1:3, ch = rgb(:, :, c); v = [230 60 60]; ch(bwC) = uint8(0.5 * double(ch(bwC)) + 0.5 * v(c)); rgb(:, :, c) = ch; end
+                % to this:
+                % (v1.7.8, Sam on the 5th Flr rig 2026-12-09: "the tracking issue is erally frustrating because in the
+                % quicktrack setup, i cuold tell that only the mouse was highlighted red and the tracking was working
+                % well! but then when i started the experiment, the live tracking didn't start". Red meant "darker than
+                % the floor", even for a mouse the tracker then threw away for being under Min size. His pick B
+                % (no answer in 5 min): red = the shape the tracker took, orange = dark but not taken, and the
+                % biggest orange shape gets a label saying why)
+                [keep, rej, why, at] = app.setupSplitBlobs(BW, ih, iw);
+                for c = 1:3
+                    ch = fil(:, :, c); v = [220 40 40]; o = [255 157 58];
+                    ch(keep) = v(c); ch(rej) = o(c); ch(~m) = 0; fil(:, :, c) = ch;
+                end
+                % SV, December 10, 2026: I changed
+                % if ~isempty(why), fil = app.setupReasonPill(fil, why, at); end
+                % S.fil.ImageSource = fil;
+                % if isfield(S, 'resWhy') && isvalid(S.resWhy)      % the same reason, readable, in the large view
+                %     if ~isempty(why) && strcmp(app.Brush.tool, 'view')
+                %         p = at .* [iw / size(BW, 2), ih / size(BW, 1)];
+                %         set(S.resWhy, 'Position', [p(1), min(p(2) + 40, ih - 30), 0], 'String', why);
+                %     else
+                %         set(S.resWhy, 'Position', [NaN NaN 0], 'String', '');
+                %     end
+                % end
+                % to this:
+                % (v1.7.9, Sam: "the too small for mn size this is a good idea, but it jumps around a lot", pick B
+                % after 5 min, Graphics\Explainers - FCXD QuickTrack\reason_label_options (2026-12-10).png. The label
+                % shows only once the same reason has held SetupWhyHoldSec (1 s), and in the top-left corner of both
+                % views, never on a shape. setupSplitBlobs gives no reason while a mouse is tracked)
+                W = app.SetupWhy; tnow = now * 86400;
+                if ~strcmp(why, W.why), W = struct('why', why, 'since', tnow); app.SetupWhy = W; end
+                held = ~isempty(why) && tnow - W.since >= app.SetupWhyHoldSec;
+                if held, fil = app.setupReasonPill(fil, why, at, true); end
                 S.fil.ImageSource = fil;
-                bwC = imresize(BW, [ih iw], 'nearest');
-                for c = 1:3, ch = rgb(:, :, c); v = [230 60 60]; ch(bwC) = uint8(0.5 * double(ch(bwC)) + 0.5 * v(c)); rgb(:, :, c) = ch; end
+                if isfield(S, 'resWhy') && isvalid(S.resWhy)      % the same reason, readable, in the large view
+                    if held && strcmp(app.Brush.tool, 'view')
+                        set(S.resWhy, 'Position', [12, 12, 0], 'HorizontalAlignment', 'left', ...
+                            'String', ['No mouse tracked, ' why]);
+                    else
+                        set(S.resWhy, 'Position', [NaN NaN 0], 'String', '');
+                    end
+                end
+                %
+                kC = imresize(keep, [ih iw], 'nearest'); rC = imresize(rej, [ih iw], 'nearest');
+                for c = 1:3
+                    ch = rgb(:, :, c); v = [230 60 60]; o = [255 157 58];
+                    ch(kC) = uint8(0.5 * double(ch(kC)) + 0.5 * v(c)); ch(rC) = uint8(0.5 * double(ch(rC)) + 0.5 * o(c));
+                    rgb(:, :, c) = ch;
+                end
+                %
             else
                 S.fil.ImageSource = repmat(uint8(g(1:2:end, 1:2:end) / 3), 1, 1, 3);
+                app.SetupWhy = struct('why', '', 'since', NaN);   % SV, December 10, 2026: I added (v1.7.9) the 1 s starts over
             end
             if ~all(m(:))
                 exC = ~imresize(m, [ih iw], 'nearest');
@@ -6501,10 +7338,18 @@ classdef FCXD_SVv1 < handle
             % sets it; the Reward schedule dropdown (or a preset) still changes it afterwards; the start box shows it.
             want = '';
             try
-                I = fcxd_parse_id(id);
+                % SV, December 9, 2026: I changed
+                % I = fcxd_parse_id(id);
+                % to this:  (v1.7.8: with the ID-folder switch off nothing is read from the ID, so no schedule follows)
+                I = app.parseId(id);
+                %
                 if isfield(I, 'isTest') && I.isTest
                     want = 'every_poke';
-                elseif I.ok
+                % SV, December 9, 2026: I changed
+                % elseif I.ok
+                % to this:  (v1.7.8: a free Day tag, e.g. OFT, sets no FCXD schedule, even "Habitat" or "Training2")
+                elseif I.ok && ~(isfield(I, 'isFree') && I.isFree)
+                %
                     d = lower(I.day);
                     if startsWith(d, 'hab'), want = 'every_poke'; elseif startsWith(d, 'train') || startsWith(d, 'retr'), want = 'vi'; end
                 end
@@ -6657,12 +7502,28 @@ classdef FCXD_SVv1 < handle
 
             % tone loudness (option C): the app's own output level, not the Windows volume
             app.U.volLabel = uilabel(gl, 'Text', 'Volume 100%'); place(app.U.volLabel, 4, 1);
-            app.U.volSlider = uislider(gl, 'Limits', [0 100], 'Value', app.P.volume, ...
+            % SV, December 9, 2026: I changed
+            % app.U.volSlider = uislider(gl, 'Limits', [0 100], 'Value', app.P.volume, ...
+            %     'MajorTicks', [], 'MinorTicks', [], ...
+            %     'Tooltip', 'Tone loudness for Training/Retrieval. "Tone sound on" (Design) off = silent tones.', ...
+            %     'ValueChangingFcn', @(~, e) set(app.U.volLabel, 'Text', sprintf('Volume %d%%', round(e.Value))), ...
+            %     'ValueChangedFcn', @(s, ~) app.setP('volume', round(s.Value)));
+            % place(app.U.volSlider, 4, [2 3]);
+            % to this:
+            % (v1.7.8, Sam 2026-12-09: "a - and one end and a + at the other end so you can change it unit by unit
+            % (same with the volume baar)". 5% a press, the step in the layout picture he picked)
+            vg = uigridlayout(gl, [1 3]); vg.Padding = [0 0 0 0]; vg.ColumnSpacing = 4;
+            vg.ColumnWidth = {20, '1x', 20}; place(vg, 4, [2 3]);
+            app.U.volMinus = uibutton(vg, 'Text', char(8722), 'FontSize', 12, 'Tooltip', 'Volume down 5%', ...
+                'ButtonPushedFcn', @(~, ~) app.volNudge(-5));
+            app.U.volSlider = uislider(vg, 'Limits', [0 100], 'Value', app.P.volume, ...
                 'MajorTicks', [], 'MinorTicks', [], ...
                 'Tooltip', 'Tone loudness for Training/Retrieval. "Tone sound on" (Design) off = silent tones.', ...
                 'ValueChangingFcn', @(~, e) set(app.U.volLabel, 'Text', sprintf('Volume %d%%', round(e.Value))), ...
                 'ValueChangedFcn', @(s, ~) app.setP('volume', round(s.Value)));
-            place(app.U.volSlider, 4, [2 3]);
+            app.U.volPlus = uibutton(vg, 'Text', '+', 'FontSize', 12, 'Tooltip', 'Volume up 5%', ...
+                'ButtonPushedFcn', @(~, ~) app.volNudge(5));
+            %
 
             % SV, November 12, 2026: I changed
             % l = uilabel(gl, 'Text', 'Camera'); place(l, 5, 1);
@@ -6690,11 +7551,23 @@ classdef FCXD_SVv1 < handle
             % to this:
             % (v1.6.5, Sam: "the cameras write rate should print next to camera in rig"; spec
             % design\camera_write_rate_in_rig_panel (Sam 2026-11-13).md: Preview | MB/s | the Missing note)
-            cg = uigridlayout(gl, [1 3]); cg.Padding = [0 0 0 0]; cg.ColumnSpacing = 6;
-            cg.ColumnWidth = {80, 'fit', '1x'};
+            % SV, December 9, 2026: I changed
+            % cg = uigridlayout(gl, [1 3]); cg.Padding = [0 0 0 0]; cg.ColumnSpacing = 6;
+            % cg.ColumnWidth = {80, 'fit', '1x'};
+            % to this:  (v1.7.8: a Reconnect button beside Preview, see camAction('reconnect'))
+            cg = uigridlayout(gl, [1 4]); cg.Padding = [0 0 0 0]; cg.ColumnSpacing = 6;
+            cg.ColumnWidth = {80, 90, 'fit', '1x'};
             %
             place(cg, 5, [2 3]);
             app.U.camPreview = uibutton(cg, 'Text', 'Preview', 'ButtonPushedFcn', @(~, ~) app.camAction('preview'));
+            % SV, December 9, 2026: I added
+            % (v1.7.8, Sam 2026-12-09, after the camera stopped sending pictures twice on the rig: "i had to close
+            % the app and reopen it to get the camera live feed reconnected")
+            app.U.camReconnect = uibutton(cg, 'Text', 'Reconnect', 'ButtonPushedFcn', @(~, ~) app.camAction('reconnect'), ...
+                'Tooltip', ['Drops the camera and finds it again, without closing FCXD. Use it when the live ' ...
+                'picture freezes or Empty box photo says the camera sent no picture. It does not touch the ' ...
+                'video jobs, and it is refused while a session is recording.']);
+            %
             % SV, November 13, 2026: I added  (v1.6.5)
             app.U.camRate = uilabel(cg, 'Text', '', 'FontSize', 11, 'Tooltip', ['Disk speed needed by the raw video ' ...
                 '(MB = 2^20 bytes, as the disk Test). The Record-to disk''s Test speed must be well above this. ' ...
@@ -7097,6 +7970,10 @@ classdef FCXD_SVv1 < handle
                 'MenuSelectedFcn', @(~, ~) app.reidSession());
             uimenu(cm, 'Text', ['Compress + upload a session again' char(8230)], 'Tag', 'requeue', ...
                 'MenuSelectedFcn', @(~, ~) app.requeueSession());
+            % SV, December 8, 2026: I added  (v1.7.8, Sam: review "at the end of the experiment or whenever ... for each session")
+            uimenu(cm, 'Text', ['Review a session''s shocks' char(8230)], 'Tag', 'review', ...
+                'MenuSelectedFcn', @(~, ~) app.reviewShocksPick());
+            %
             app.U.sessMenu = cm;
             %
             app.buildJobsA1(gl);   % SV, November 16, 2026: I added (v1.6.6, Video jobs panel pick A1 + R1a)
@@ -7213,7 +8090,11 @@ classdef FCXD_SVv1 < handle
                 F(1).FontColor = FCXD_SVv1.ifelse(isfolder(dd), grey, green);
                 app.U.dataDir.Tooltip = dd;
             end
-            I = fcxd_parse_id(id);
+            % SV, December 9, 2026: I changed
+            % I = fcxd_parse_id(id);
+            % to this:  (v1.7.8: read with the "Folders from the ID" switch)
+            I = app.parseId(id);
+            %
             % row 2: Box, the Copy to Box folder (and the Copy to Box box's hover)
             bd = strtrim(char(app.P.boxDir));
             app.U.boxDir.Tooltip = FCXD_SVv1.ifelse(isempty(bd), 'Empty: nothing is copied to Box', bd);
@@ -7230,6 +8111,18 @@ classdef FCXD_SVv1 < handle
                 F(4).Text = I.message; F(4).FontName = 'Helvetica'; F(4).FontColor = red; F(4).Tooltip = I.message;
                 return;
             end
+            % SV, December 9, 2026: I added
+            % (v1.7.8) the ID-folder switch off: no day folder, the session folder sits right in Record to
+            if isempty(I.condition)
+                sesDir = fullfile(dd, I.sessionName);
+                F(3).Text = ['  ' L ' ' I.sessionName]; F(3).Tooltip = sesDir; F(3).FontColor = green;
+                F(4).Text = '    ("ID folders" off)'; F(4).Tooltip = sesDir; F(4).FontColor = grey;
+                if ~isempty(dd) && isfolder(sesDir)
+                    F(3).FontColor = amber; F(3).Tooltip = sprintf('%s\nis already there: Launch asks before recording again.', sesDir);
+                end
+                return;
+            end
+            %
             dayDir = fullfile(dd, I.condition); sesDir = fullfile(dayDir, I.sessionName);
             F(3).Text = ['  ' L ' ' I.condition]; F(3).Tooltip = dayDir;
             F(3).FontColor = FCXD_SVv1.ifelse(~isempty(dd) && isfolder(dayDir), grey, green);
@@ -7394,6 +8287,138 @@ classdef FCXD_SVv1 < handle
             else
                 app.U.rewSchedHint.Text = '600 ms pump at each new beam break';
             end
+        end
+        %
+
+        % SV, December 8, 2026: I added
+        function cmd = openRewardSketch(app, dryRun)
+            % Design tab "Open in Arduino IDE" (Sam, 2026-12-08). Opens the reward_fcxd.ino that ships in
+            % this app folder (reward_sketches\reward_fcxd\) in the Arduino IDE that fcxd_find_arduino_ide
+            % finds. No IDE: the .ino's own Windows file association if there is one, else a message that
+            % says where to get the IDE. dryRun (self-test only) returns the command instead of running it.
+            if nargin < 2, dryRun = false; end
+            cmd = '';
+            ino = fullfile(fileparts(mfilename('fullpath')), 'reward_sketches', 'reward_fcxd', 'reward_fcxd.ino');
+            if ~isfile(ino)
+                msg = sprintf('reward_fcxd.ino is not in this app folder. Looked for:\n%s', ino);
+                if dryRun, cmd = ['missing: ' ino]; return; end
+                uialert(app.Fig, msg, 'Open in Arduino IDE');
+                return;
+            end
+            exe = fcxd_find_arduino_ide();
+            if ~isempty(exe)
+                cmd = sprintf('start "" "%s" "%s"', exe, ino);
+            else
+                [st, out] = system('assoc .ino');
+                if st == 0 && contains(out, '=')
+                    cmd = sprintf('start "" "%s"', ino);
+                else
+                    cmd = '';
+                end
+            end
+            if dryRun, return; end
+            if isempty(cmd)
+                uialert(app.Fig, sprintf(['No Arduino IDE on this computer. Setup check > Arduino IDE > ' ...
+                    '"How to get it" says how to get it.\n\nThe sketch is here:\n%s'], ino), ...
+                    'Open in Arduino IDE', 'Icon', 'info');
+                return;
+            end
+            system(cmd);
+            app.logMsg(sprintf(['Opened reward_fcxd.ino in the Arduino IDE. To upload: pick %s (the reward ' ...
+                'Arduino), then Upload, never during a session.'], app.P.rewardPort));
+        end
+
+        % SV, December 8, 2026: I added
+        function tf = jobBar(app, j)
+            % (v1.7.8) did video job j add the info bar? Read from its job file once, then kept (the 2-s tick asks often)
+            if isempty(app.JobBarCache), app.JobBarCache = containers.Map('KeyType', 'char', 'ValueType', 'double'); end
+            key = char(j.statusPath);
+            if isKey(app.JobBarCache, key), tf = app.JobBarCache(key); return; end
+            tf = double(FCXD_SVv1.jobInfoBar(j.jobFile));
+            app.JobBarCache(key) = tf;
+        end
+        %
+
+        % SV, December 8, 2026: I added
+        % ------------------------------------------------------ shock review (v1.7.8, fcxd_shock_review)
+        function d = reviewSessionDir(app)
+            % the session the SHOCKS AVOIDED tile is about: the one playing in the Run tab (Watch / re-track), else the
+            % last session recorded here. '' = none
+            d = '';
+            ws = ''; try ws = app.watchingDir(); catch, end
+            if ~isempty(ws), d = ws; return; end
+            R = app.LastResult;
+            if isstruct(R) && isfield(R, 'matPath') && ~isempty(R.matPath) && isfile(R.matPath)
+                d = fileparts(R.matPath);
+            end
+        end
+
+        function showReviewBtn(app)
+            % Review is active once a session has ended (Sam: "a button that becomes active at the end of the session")
+            if ~isfield(app.U, 'shockReview') || ~isvalid(app.U.shockReview), return; end
+            on = ~app.Running && ~isempty(app.reviewSessionDir());
+            if ~isequal(logical(app.U.shockReview.Enable), on), app.U.shockReview.Enable = on; end
+        end
+
+        function fig = reviewShocks(app, d)
+            % opens the review window for session folder d (default: the tile's session)
+            if nargin < 2 || isempty(d), d = app.reviewSessionDir(); end
+            fig = [];
+            if app.Running, app.say('Review opens when the session has ended.', 'Review shocks'); return; end
+            if isempty(d), app.say('No session to review yet. Session tools > Review a session''s shocks picks any session.', 'Review shocks'); return; end
+            box = ''; if app.P.autoCopy && ~isempty(app.P.boxDir), box = app.P.boxDir; end
+            opts = struct('boxDir', box, 'quiet', app.Quiet, ...
+                'onChange', @(C, R, msg) app.onShockReview(C, R, msg), ...
+                'onError', @(m) app.say(m, 'Review shocks'));
+            app.logMsg(['Review shocks: ' d]);
+            fig = fcxd_shock_review('window', d, opts);
+        end
+
+        function reviewShocksPick(app)
+            % Session tools > Review a session's shocks: any session, also after the experiment
+            if app.Quiet, return; end
+            d = uigetdir(FCXD_SVv1.browseStart(app.P.dataDir), 'Pick the session folder whose shocks you want to review');
+            figure(app.Fig);
+            if isequal(d, 0), return; end
+            app.reviewShocks(d);
+        end
+
+        function onShockReview(app, C, R, msg)
+            % after each pick in the review window: the log line, and the tile when it shows that session
+            app.logMsg(msg);
+            if strcmpi(R.sessDir, app.reviewSessionDir()) && isfield(app.U, 'tiles') && numel(app.U.tiles) >= 7 && ...
+                    isvalid(app.U.tiles(7).val)
+                T = app.U.tiles(7);
+                T.val.Text = sprintf('%d/%d', C.avoided, C.of);
+                T.sub.Text = 'reviewed by you';
+                T.sub2.Text = sprintf('computer %d/%d', C.computerAvoided, C.computerOf);
+            end
+        end
+        %
+
+        function f = showRewardHelp(app)
+            % (v1.7.7) the "?" beside Reward schedule: which Arduino, and every step of putting reward_fcxd.ino on
+            % it, for someone who has never done it (Sam, 2026-12-08). Its own window with a scrolling text box,
+            % because the steps are longer than a message box holds. Uses the ports set in the Rig panel.
+            old = findall(0, 'Type', 'figure', 'Tag', 'FCXD_SVv1_reward_help');
+            if ~isempty(old), delete(old); end
+            ino = fullfile(fileparts(mfilename('fullpath')), 'reward_sketches', 'reward_fcxd', 'reward_fcxd.ino');
+            ss = get(0, 'ScreenSize');
+            h = max(450, min(760, ss(4) - 120));
+            f = uifigure('Name', 'FCXD_SVv1 - setting up the reward Arduino', 'Tag', 'FCXD_SVv1_reward_help', ...
+                'Position', [200 max(40, ss(4) - h - 80) 720 h]);
+            g = uigridlayout(f, [2 1]);
+            g.RowHeight = {'1x', 30};
+            uitextarea(g, 'Value', FCXD_SVv1.rewardHelpText(app.P.rewardPort, app.P.controlPort, ino), ...
+                'Editable', 'off', 'FontSize', 13, 'Tag', 'FCXD_SVv1_reward_help_text');
+            bg = uigridlayout(g, [1 3]);
+            bg.Padding = [0 0 0 0];
+            bg.ColumnWidth = {'1x', 160, 100};
+            b1 = uibutton(bg, 'Text', 'Open in Arduino IDE', 'ButtonPushedFcn', @(~, ~) app.openRewardSketch());
+            b1.Layout.Column = 2;
+            b2 = uibutton(bg, 'Text', 'Close', 'ButtonPushedFcn', @(~, ~) delete(f));
+            b2.Layout.Column = 3;
+            if nargout == 0, clear f; end
         end
         %
 
@@ -7720,6 +8745,24 @@ classdef FCXD_SVv1 < handle
             if ~isempty(dlg), close(dlg); end
         end
 
+        % SV, December 10, 2026: I added
+        % (v1.7.9, Sam 2026-12-10: "when i unplug the camera, the green indicator doesnt automatically change to red",
+        % "if a live image is not coming through, it should probably be red") The Camera light follows the live
+        % pictures: 'live' green, 'dead' red (none for 2 s), 'off' grey (no live view is running)
+        function camLive(app, what)
+            if ~isfield(app.U, 'camLamp') || ~isvalid(app.U.camLamp), return; end
+            switch what
+                case 'live'
+                    app.U.camLamp.Color = [0 0.8 0];
+                case 'dead'
+                    app.U.camLamp.Color = [0.9 0 0];
+                    app.logMsg('Camera: no picture is coming in. Check its USB cable, then press Reconnect.');
+                otherwise
+                    app.U.camLamp.Color = [0.6 0.6 0.6];
+            end
+        end
+        %
+
         % SV, November 17, 2026: I changed
         % function camAction(app, what)
         % to this:  (v1.6.7: retried = the second try after a failure, see the catch)
@@ -7735,16 +8778,34 @@ classdef FCXD_SVv1 < handle
             dlg = [];
             if ~app.Quiet && ~app.Simulate
                 try
-                    if ~app.H.cam.isConnected()
+                    % SV, December 10, 2026: I changed
+                    % if ~app.H.cam.isConnected()
+                    %     dlg = uiprogressdlg(app.Fig, 'Title', 'Camera', 'Indeterminate', 'on', 'Message', ...
+                    %         FCXD_SVv1.ifelse(retried, 'Looking for the camera again...', 'Connecting to the camera...'));
+                    % end
+                    % to this:  (v1.7.9: Reconnect keeps looking for up to 10 s, so it shows the box too)
+                    again = retried || strcmp(what, 'reconnect');
+                    if ~app.H.cam.isConnected() || again
                         dlg = uiprogressdlg(app.Fig, 'Title', 'Camera', 'Indeterminate', 'on', 'Message', ...
-                            FCXD_SVv1.ifelse(retried, 'Looking for the camera again...', 'Connecting to the camera...'));
+                            FCXD_SVv1.ifelse(again, 'Looking for the camera (up to 10 s)...', 'Connecting to the camera...'));
                     end
+                    %
                 catch
                 end
             end
             %
             try
-                app.H.cam.connect();
+                % SV, December 10, 2026: I changed
+                % app.H.cam.connect();
+                % to this:
+                % (v1.7.9: Reconnect, and Preview's second try, keep looking for the camera for 10 s. A plain connect()
+                % here looked once and failed while Windows was still bringing the camera back)
+                if retried || strcmp(what, 'reconnect')
+                    app.H.cam.reconnect();
+                else
+                    app.H.cam.connect();
+                end
+                %
                 app.U.camLamp.Color = [0 0.8 0];
                 % SV, November 17, 2026: I added  (v1.6.7)
                 if ~isempty(dlg) && isvalid(dlg), close(dlg); end
@@ -7766,6 +8827,20 @@ classdef FCXD_SVv1 < handle
                             return;
                         end
                         %
+                        % SV, December 9, 2026: I added
+                        % (v1.7.8, Sam 2026-12-09: "when i unplug the camera and replug the camera with the app
+                        % open, when i hit preview i need it to reconnect". A camera that is there but sends
+                        % nothing is picked up and reconnected by Preview itself)
+                        if ~app.Simulate && ~app.H.cam.healthy()
+                            app.logMsg('Camera sent no picture: reconnecting (Preview).');
+                            % SV, December 10, 2026: I changed
+                            % app.H.cam.reconnect();
+                            % to this:  (v1.7.9: Reconnect now looks for up to 10 s; the second try shows the box for it
+                            % and does it once)
+                            if ~retried, app.camAction(what, true); return; end
+                            %
+                        end
+                        %
                         if app.H.cam.previewIdle()
                             app.U.midTabs.SelectedTab = app.U.liveTab;
                         end
@@ -7781,6 +8856,21 @@ classdef FCXD_SVv1 < handle
                     case 'reset'
                         app.H.cam.resetROI();
                         app.logMsg('Camera ROI reset');
+                    % SV, December 9, 2026: I added
+                    % (v1.7.8, Sam 2026-12-09: "i had to close the app and reopen it to get the camera live feed
+                    % reconnected. this was disruptive because i had to wait a while for the compression to finish
+                    % before closing the app". Reconnect does what the restart did, without touching the video jobs)
+                    case 'reconnect'
+                        % SV, December 10, 2026: I changed
+                        % app.H.cam.reconnect();
+                        % to this:  (v1.7.9: already done above, in place of connect())
+                        %
+                        app.logMsg('Camera reconnected (Reconnect button).');
+                        if app.H.cam.previewIdle()
+                            app.U.midTabs.SelectedTab = app.U.liveTab;
+                        end
+                        app.say('The camera was reconnected. The live picture should be back.', 'Camera');
+                    %
                 end
             catch e
                 % SV, November 17, 2026: I added
@@ -7849,7 +8939,11 @@ classdef FCXD_SVv1 < handle
             % ---- pre-flight checks
             problems = {};
             if isempty(app.H.ard), problems{end+1} = 'Control Arduino is not connected (Rig > Connect).'; end
-            I = fcxd_parse_id(P.exp_ID);
+            % SV, December 9, 2026: I changed
+            % I = fcxd_parse_id(P.exp_ID);
+            % to this:  (v1.7.8: read with the "Folders from the ID" switch; off = any ID, Record to\ID\)
+            I = app.parseId(P.exp_ID);
+            %
             if ~I.ok, problems{end+1} = ['Experiment ID: ' I.message]; end
             if isempty(P.expdesign), problems{end+1} = 'No events added.'; end
             if P.doReward && strcmp(P.rewardPort, P.controlPort) && ~app.Simulate
@@ -7935,6 +9029,29 @@ classdef FCXD_SVv1 < handle
                 app.say(strjoin(problems, newline), 'Cannot launch yet');
                 return;
             end
+            % SV, December 9, 2026: I added
+            % (v1.7.8, after the 5th Flr rig recorded a 15 minute OFT at "mouse tracked 0%" and an EZM at 1% with
+            % nothing warning him. Sam: "thats a HUGE problem". This is a warning, not a block: he can still
+            % launch, because there are reasons to record without tracking and a missed session is worse.)
+            if ~app.Simulate && P.run_PG && app.P.trk.liveOn && ~app.Quiet
+                try
+                    look = app.trkLookNow();
+                    if ~look.ok
+                        app.logMsg(['Before launch: ' look.title ' (biggest thing in the box ' ...
+                            sprintf('%.0f px%s', look.areaPx, char(178)) ').']);
+                        ans_ = uiconfirm(app.Fig, look.msg, look.title, 'Options', {'Let me fix it', 'Launch anyway'}, ...
+                            'DefaultOption', 1, 'CancelOption', 1, 'Icon', 'warning');
+                        if ~strcmp(ans_, 'Launch anyway')
+                            app.U.midTabs.SelectedTab = app.U.liveTab;
+                            return;
+                        end
+                        app.logMsg('Launched anyway, with the tracking warning above.');
+                    end
+                catch e
+                    app.logMsg(['Before launch: the tracking check could not run (' e.message ').']);
+                end
+            end
+            %
             sessDir = fullfile(P.dataDir, I.condition, I.sessionName);
             existing = dir(fullfile(sessDir, '*.*'));
             existing = existing(~[existing.isdir]);
@@ -8138,7 +9255,21 @@ classdef FCXD_SVv1 < handle
             % to this:  (v1.6.5: only the photo of this session's Day; another Day's photo is never used)
             if P.run_PG && app.dayPhoto()
             %
-                app.EmptyBox.used = true;   % SV, December 4, 2026: I added (v1.7.6: from now on it stays with this Day)
+                % SV, December 9, 2026: I changed
+                % app.EmptyBox.used = true;   % SV, December 4, 2026: I added (v1.7.6: from now on it stays with this Day)
+                % to this:
+                % (v1.7.8, Sam at the rig 2026-12-09: "when i set an empty box photo when i first open the app it
+                % doesn't save it properly so that i need to retake it right when im about to start the experiment
+                % which is very disruptive". His morning, from the log: the photo at 11:27 followed his ID changes
+                % as it should, until a 38 second TEST run at 11:31 recorded with it. That marked it used, so it
+                % stopped following, and when he set the real ID at 11:34 there was no photo for that Day and he
+                % had to retake it twice. A test run is throwaway (it is not even copied to Box), so it no longer
+                % claims the photo. A real session still does, because its tracking background has to stay with
+                % the Day it was recorded for.)
+                if ~(isfield(I, 'isTest') && I.isTest)
+                    app.EmptyBox.used = true;
+                end
+                %
                 ebName = [P.exp_ID '_empty_box.png'];
                 try
                     % SV, November 19, 2026: I changed
@@ -8189,6 +9320,7 @@ classdef FCXD_SVv1 < handle
 
             % ---- run
             app.Running = true;
+            app.showReviewBtn();   % SV, December 8, 2026: I added (v1.7.8: no shock review while a session records)
             % SV, November 20, 2026: I added  (v1.7.1: re-tracks running in the background wait from now until the session
             % has ended; FcxdRetrack's own 2-s tick would see it a little later)
             if ~isempty(app.Retrack), try app.Retrack.syncHold(); catch, end, end
@@ -8332,6 +9464,7 @@ classdef FCXD_SVv1 < handle
             %
             app.Running = false;
             app.setEditing(true);
+            app.showReviewBtn();   % SV, December 8, 2026: I added (v1.7.8: Review on the SHOCKS AVOIDED tile, active now)
             try app.LiveBar.allOff(); catch, end
             % SV, November 16, 2026: I changed
             % app.RoiConfirmed = false;   % check them again before the next session
@@ -9048,6 +10181,14 @@ classdef FCXD_SVv1 < handle
                 if ~strcmp(R.state.Text, right), R.state.Text = right; end
                 R.state.FontColor = rc;
                 if ~strcmp(R.steps.Text, html), R.steps.Text = html; end
+                % SV, December 8, 2026: I added  (v1.7.8, Sam forgot what the check marks meant: hover says)
+                if isempty(R.steps.Tooltip)
+                    R.steps.Tooltip = ['Compressed = the small .mp4 is made and has every recorded frame (checked; a ' ...
+                        'mismatch fails the job and keeps the raw video). Info bar = the event bar is drawn on the video ' ...
+                        '(Video settings). Raw archived = the raw .avi moved to og_large_vids. On Box = the session ' ...
+                        'copied to Copy to Box. Grey dashed = skipped.'];
+                end
+                %
                 hasBar = ~isnan(pct);
                 if hasBar
                     f = max(0.001, min(1, pct / 100));
@@ -9573,12 +10714,20 @@ classdef FCXD_SVv1 < handle
                         pct = '100';
                         % SV, November 12, 2026: I added
                         % (Sam's pick B: what was done, e.g. "<check> mp4 <check> 1822/1822 <check> raw - Box")
-                        if isfield(s, 'archived'), msg = FCXD_SVv1.doneChecklist(s); end
+                        % SV, December 8, 2026: I changed
+                        % if isfield(s, 'archived'), msg = FCXD_SVv1.doneChecklist(s); end
+                        % to this (v1.7.8: + whether the info bar was added, from the job's own file):
+                        if isfield(s, 'archived'), msg = FCXD_SVv1.doneChecklist(s, false, app.jobBar(j)); end
+                        %
                         %
                     % SV, November 12, 2026: I added
                     % (v1.5.10, Sam's pick A: compressed, raw moved, Box still to come)
                     elseif strcmp(state, 'waiting to upload') && isfield(s, 'archived')
-                        msg = FCXD_SVv1.doneChecklist(s, true);
+                        % SV, December 8, 2026: I changed
+                        % msg = FCXD_SVv1.doneChecklist(s, true);
+                        % to this (v1.7.8: + the info bar):
+                        msg = FCXD_SVv1.doneChecklist(s, true, app.jobBar(j));
+                        %
                     %
                     % SV, November 16, 2026: I added
                     % (v1.6.6, Sam: "more descriptive fail messages so i know exactly whats wrong": the table's
@@ -9594,15 +10743,31 @@ classdef FCXD_SVv1 < handle
                     rows(k, :) = {j.prefix, state, pct, msg};
                     J(k) = struct('prefix', j.prefix, 'state', state, 'pct', pct, 'msg', msg);   % SV, November 16, 2026: I added (v1.6.6, Video jobs panel pick A1 + R1a)
                 end
-                if isvalid(app.U.jobTable)
-                    app.U.jobTable.Data = rows(end:-1:1, :);   % newest first
+                % SV, December 8, 2026: I changed
+                % if isvalid(app.U.jobTable)
+                %     app.U.jobTable.Data = rows(end:-1:1, :);   % newest first
+                % end
+                % app.renderJobList(J(end:-1:1));   % SV, November 16, 2026: I added (v1.6.6, Video jobs panel pick A1 + R1a)
+                % to this (v1.7.8, idle CPU: this 2-s timer redrew the whole list every time, ~70-115 ms of drawing per tick
+                % with nothing changing. The job files are still read every tick, and the list is drawn only when what it
+                % would show changed, or the list's rows were rebuilt. The CPU meter below still reads every tick, Sam: "i
+                % like that it constantly reads the CPU"):
+                sig = {rows, J};
+                rowsOk = isfield(app.U, 'jobRows') && all(arrayfun(@(r) isscalar(r.g) && isvalid(r.g), app.U.jobRows));
+                if (~isequal(sig, app.JobsShown) || ~rowsOk || numel(app.U.jobRows) < numel(J)) && ~app.JobRendering
+                    if isvalid(app.U.jobTable)
+                        app.U.jobTable.Data = rows(end:-1:1, :);   % newest first
+                    end
+                    app.renderJobList(J(end:-1:1));
+                    app.JobsShown = sig;
                 end
-                app.renderJobList(J(end:-1:1));   % SV, November 16, 2026: I added (v1.6.6, Video jobs panel pick A1 + R1a)
+                %
                 % SV, November 11, 2026: I added
                 if isfield(app.U, 'plotStatus') && isvalid(app.U.plotStatus)
                     app.U.plotStatus.Text = app.plotStatusText();   % the Rig column is hidden on Plot
                 end
                 %
+                app.showReviewBtn();   % SV, December 8, 2026: I added (v1.7.8: follows Watch / re-track in the Run tab too)
             catch
             end
             % SV, November 12, 2026: I added
@@ -10711,6 +11876,7 @@ classdef FCXD_SVv1 < handle
             app.JobTimer = [];
             try delete(app.Retrack); catch, end   % SV, November 20, 2026: I added (v1.7.1: the Re-track panel's timer; running re-tracks carry on)
             try if app.watchOn(), delete(app.Watch); end, catch, end   % SV, November 21, 2026: I added (v1.7.3: Watch's timer; nothing saved)
+            try app.doneClock(false); catch, end   % SV, December 8, 2026: I added (v1.7.8: the end window's clock)
             try app.H.logger.close(); catch, end
             try app.H.cam.disconnect(); catch, end
             try app.H.audio.close(); catch, end
@@ -10942,6 +12108,76 @@ classdef FCXD_SVv1 < handle
         end
         %
 
+        % SV, December 8, 2026: I added
+        function s = agoText(sec)
+            % (v1.7.8) the end window's clock: 0:42, 12:05, 1:03:20
+            sec = max(0, round(sec));
+            h = floor(sec / 3600); m = floor(mod(sec, 3600) / 60); x = mod(sec, 60);
+            if h > 0, s = sprintf('%d:%02d:%02d', h, m, x); else, s = sprintf('%d:%02d', m, x); end
+        end
+        %
+
+        % SV, December 8, 2026: I added
+        function L = rewardHelpText(rewPort, ctrlPort, ino)
+            % (v1.7.7) the text of the "?" beside Reward schedule, one cell per line (Sam, 2026-12-08: "explaining
+            % exactly how to upload the sketch and to which arduino and all the info a novice would need")
+            L = { ...
+                'WHICH ARDUINO'
+                'The rig has two Arduinos. This is only about the reward Arduino.'
+                sprintf(['  Reward Arduino, now %s (Rig panel > Reward Arduino). It sits at the reward port, wired to ' ...
+                    'the beam sensor (its pin 3), the pump (pin 4), and the control Arduino (pin 10). It runs ' ...
+                    'reward_fcxd.ino on its own.'], rewPort)
+                sprintf(['  Control Arduino, now %s (Rig panel > Control Arduino). FCXD runs it from MATLAB. Never ' ...
+                    'upload anything to it.'], ctrlPort)
+                ''
+                'WHEN TO UPLOAD'
+                ['Once per reward Arduino, and again only if someone put a different sketch on it. If Launch stops ' ...
+                    'and says the reward Arduino "did not answer", the sketch is missing.']
+                ''
+                'WHAT THE SKETCH DOES'
+                'At Launch FCXD sends it the Reward schedule picked here, and it answers before the session starts.'
+                % SV, December 8, 2026: I changed
+                % ['  Every poke. 600 ms of pump at each new beam break. A poke while the pump is still running ' ...
+                %     '(those 600 ms) gets nothing extra.']
+                % to this (v1.7.8: the 1 s limit is back in reward_fcxd.ino, Sam: Fib.PMA ran with it, "keep it"):
+                '  Every poke. 600 ms of pump at each new beam break, at most one reward per second.'
+                %
+                '  Variable interval. Waits 1 to 99 s, then 600 ms of pump at the next beam break, then a 5 s timeout.'
+                ['The presets pick one for you (Test run and Habituation every poke, Training and Retrieval variable ' ...
+                    'interval). Line 2 of each reward .txt file says which schedule ran.']
+                ''
+                'HOW TO UPLOAD (about 5 minutes, between sessions)'
+                ['1. No session running. FCXD uses the reward Arduino''s port only during a session, so FCXD can stay ' ...
+                    'open. Close anything else that reads that Arduino, such as an open Serial Monitor or the old reward ' ...
+                    'logger app.']
+                ['2. Click "Open in Arduino IDE" (below, or next to Reward schedule). The Arduino IDE opens with ' ...
+                    'reward_fcxd.ino. The first time on a computer it may ask to install "Arduino AVR Boards" (needs ' ...
+                    'internet) and a USB driver. Say yes to both.']
+                '3. In the IDE, Tools > Board > Arduino AVR Boards > Arduino Uno.'
+                sprintf(['4. Tools > Port > %s. Not sure which port is the reward Arduino? Unplug its USB cable, open ' ...
+                    'Tools > Port again, and see which port disappeared. Plug it back in and pick that one.'], rewPort)
+                ['5. Click Upload, the round arrow button at the top left. It compiles, then uploads. Wait for ' ...
+                    '"Done uploading" at the bottom (under a minute). An error about the port means something still ' ...
+                    'has it open (step 1) or the wrong port is picked (step 4).']
+                ['6. Check it. Tools > Serial Monitor, then at the bottom right pick 9600 baud and "Both NL & CR". ' ...
+                    'Opening the monitor restarts the Arduino, and the first line should be reward_fcxd_ready (a few ' ...
+                    'junk characters before it are normal). Type SCHEDULE in the box at the top and press Enter. It ' ...
+                    'answers schedule_vi.']
+                '7. Close the Serial Monitor (it holds the port) and the IDE. Then Launch as usual.'
+                ''
+                'IN FCXD'
+                sprintf('  Rig panel > Reward Arduino set to %s, and "beam 0=broken".', rewPort)
+                ['  Session panel > "Trigger reward Arduino" ticked. Unticked, the reward Arduino is not used and ' ...
+                    'Reward schedule is grayed out.']
+                ''
+                'THE FILE'
+                ['  ' ino]
+                ['The same steps are in reward_sketches\README.txt. The two sketches in reward_sketches\old_sketches ' ...
+                    'don''t work with this FCXD (they don''t answer the schedule), so don''t upload them.']
+                };
+        end
+        %
+
         function s = boxHelpText()
             % (v1.7.6, Sam: "the description under box can go into a ? icon popup next to Copy to Box ... you can fill in
             % more useful info") the text of the "?" beside Copy to Box (its tooltip and its message box)
@@ -11139,14 +12375,22 @@ classdef FCXD_SVv1 < handle
                     right = 'queued'; pct = NaN; html = sp(mu, 'waiting for earlier videos to finish');
                 case 'waiting to upload'
                     right = 'upload held'; rc = [0.60 0.40 0.00]; pct = NaN;
-                    html = [sp(ok, regexprep(char(j.msg), ['[\s' char(8230) '\-' char(183) ']*Box\s*$'], '')) sep ...
-                        sp(am, 'Box: Upload is on Hold')];
+                    % SV, December 8, 2026: I changed
+                    % html = [sp(ok, regexprep(char(j.msg), ['[\s' char(8230) '\-' char(183) ']*Box\s*$'], '')) sep ...
+                    %     sp(am, 'Box: Upload is on Hold')];
+                    % to this (v1.7.8, pick B: the steps as pills, the Box one amber):
+                    html = FCXD_SVv1.jobPills(j.msg, struct('holdBox', true));
+                    %
                 case 'paused'
                     right = 'paused'; rc = [0.60 0.40 0.00];
                     html = sp(am, j.msg);
                 case 'done'
                     right = 'done'; rc = [0.10 0.50 0.22]; pct = NaN;
-                    html = sp(ok, j.msg);
+                    % SV, December 8, 2026: I changed
+                    % html = sp(ok, j.msg);
+                    % to this (v1.7.8, pick B: labeled pills; an older "Done: N frames" message stays plain green text):
+                    if contains(char(j.msg), char(183)), html = FCXD_SVv1.jobPills(j.msg); else, html = sp(ok, j.msg); end
+                    %
                 % SV, November 19, 2026: I added  (v1.6.9: a stopped run discarded before its video was made)
                 case 'discarded'
                     right = 'discarded'; rc = [0.42 0.45 0.50]; pct = NaN;
@@ -11295,7 +12539,13 @@ classdef FCXD_SVv1 < handle
             [~, j] = max([m.datenum]); R.matPath = fullfile(m(j).folder, m(j).name);
             S = load(R.matPath, 'exp_ID', 'session_info');
             id = strtrim(char(string(S.exp_ID))); R.id = id;
-            I = fcxd_parse_id(id);
+            % SV, December 9, 2026: I changed
+            % I = fcxd_parse_id(id);
+            % to this:  (v1.7.8: a session recorded with "Folders from the ID" off says so in id_parts; read it that way)
+            idf = true;
+            try idf = logical(S.session_info.id_parts.idFolders); catch, end
+            I = fcxd_parse_id(id, struct('idFolders', idf));
+            %
             if ~I.ok, why = sprintf('The Experiment ID in the session file (%s) does not read: %s', id, I.message); return; end
             t = dir(fullfile(d, [id '_reward_data_*.txt']));
             if ~isempty(t), R.txtPath = fullfile(t(end).folder, t(end).name); end
@@ -11374,17 +12624,82 @@ classdef FCXD_SVv1 < handle
         % function m = doneChecklist(s)
         % to this:
         % (v1.5.10: boxWait = true for a row "waiting to upload": "... <check> raw ... Box")
-        function m = doneChecklist(s, boxWait)
-        %
-            % finished video job (status from fcxd_job.ps1, v1.5.9+): the 4 steps, a check mark
-            % if done, a dash if skipped. Sam's pick B: "<check> mp4 <check> 1822/1822 <check> raw <check> Box"
-            ok = char(10003); no = char(8211);          % check mark, en dash (source stays ASCII)
-            raw = no; if isfield(s, 'archived') && isequal(s.archived, true), raw = ok; end
-            box = no; if isfield(s, 'copied') && isequal(s.copied, true), box = ok; end
-            % SV, November 12, 2026: I added
-            if nargin > 1 && boxWait, box = char(8230); end      % ellipsis: Box still to come
-            %
-            m = sprintf('%s mp4 %s %d/%d %s raw %s Box', ok, ok, s.framesOut, s.framesExpected, raw, box);
+        % SV, December 8, 2026: I changed
+        % function m = doneChecklist(s, boxWait)
+        % %
+        %     % finished video job (status from fcxd_job.ps1, v1.5.9+): the 4 steps, a check mark
+        %     % if done, a dash if skipped. Sam's pick B: "<check> mp4 <check> 1822/1822 <check> raw <check> Box"
+        %     ok = char(10003); no = char(8211);          % check mark, en dash (source stays ASCII)
+        %     raw = no; if isfield(s, 'archived') && isequal(s.archived, true), raw = ok; end
+        %     box = no; if isfield(s, 'copied') && isequal(s.copied, true), box = ok; end
+        %     % SV, November 12, 2026: I added
+        %     if nargin > 1 && boxWait, box = char(8230); end      % ellipsis: Box still to come
+        %     %
+        %     m = sprintf('%s mp4 %s %d/%d %s raw %s Box', ok, ok, s.framesOut, s.framesExpected, raw, box);
+        % end
+        % to this (v1.7.8, Sam: "i kind of forget hat these check marks are for and its not super clear", then "the things
+        % i care about are whether the video was compressed, the info bar was added, and whether its uploaded to box, and
+        % i guess raw archived too", pick B: labeled pills. The steps in words, separated by " . "; a done one starts with
+        % a check mark, a skipped one with a dash, Box still to come with an ellipsis. The frame count leaves the row: a
+        % job only finishes when every recorded frame is in the .mp4 (a mismatch fails it, raw kept), so "Compressed"
+        % says it; a mismatch would still show "N of M frames". infoBar: true / false / NaN = not known (left out)):
+        function m = doneChecklist(s, boxWait, infoBar)
+            if nargin < 2, boxWait = false; end
+            if nargin < 3, infoBar = NaN; end
+            ok = char(10003); no = char(8211); dots = char(8230);   % check mark, en dash, ellipsis (source stays ASCII)
+            parts = {[ok ' Compressed']};
+            if isfield(s, 'framesOut') && isfield(s, 'framesExpected') && ~isequal(s.framesOut, s.framesExpected)
+                parts = {sprintf('%s Compressed (%d of %d frames)', ok, s.framesOut, s.framesExpected)};
+            end
+            if isequal(infoBar, true), parts{end + 1} = [ok ' Info bar'];
+            elseif isequal(infoBar, false), parts{end + 1} = [no ' No info bar'];
+            end
+            if isfield(s, 'archived') && isequal(s.archived, true), parts{end + 1} = [ok ' Raw archived'];
+            else, parts{end + 1} = [no ' Raw not archived'];
+            end
+            if boxWait, parts{end + 1} = [dots ' Box'];
+            elseif isfield(s, 'copied') && isequal(s.copied, true), parts{end + 1} = [ok ' On Box'];
+            else, parts{end + 1} = [no ' Not on Box'];
+            end
+            m = strjoin(parts, [' ' char(183) ' ']);
+        end
+
+        function tf = jobInfoBar(jobFile)
+            % (v1.7.8) did this video job add the info bar? From its job file: the Video setting when it was made
+            % (fcxd_start_encode's compressMsg). NaN = not known (no job file, or it reused an existing .mp4)
+            tf = NaN;
+            try
+                J = jsondecode(FCXD_SVv1.readJson(jobFile));
+                if isfield(J, 'infoBar')
+                    if ~isempty(J.infoBar), tf = logical(J.infoBar); end
+                    return;
+                end
+                c = char(J.compressMsg);
+                if startsWith(c, 'Using the existing'), return; end
+                tf = ~contains(c, 'no info bar');
+            catch
+            end
+        end
+
+        function html = jobPills(msg, P)
+            % (v1.7.8, pick B) a done job's steps as labeled pills: green = done, grey dashed = skipped, amber = waiting
+            % (P.holdBox: the Box pill says Upload is on Hold)
+            if nargin < 2, P = struct(); end
+            esc = @(t) strrep(strrep(strrep(char(t), '&', '&amp;'), '<', '&lt;'), '>', '&gt;');
+            parts = strtrim(strsplit(char(msg), char(183)));
+            html = '';
+            for k = 1:numel(parts)
+                t = parts{k};
+                if isempty(t), continue; end
+                switch t(1)
+                    case char(10003), sty = 'background-color:#e6f4ea;color:#1a7f37';
+                    case char(8230)
+                        sty = 'background-color:#fff4d6;color:#9a6700';
+                        if isfield(P, 'holdBox') && P.holdBox, t = 'Box: Upload is on Hold'; end
+                    otherwise, sty = 'background-color:#f3f4f6;color:#6b7280;border:1px dashed #b0b4ba';
+                end
+                html = [html sprintf('<span style="%s;padding:0px 7px;border-radius:9px">%s</span>&nbsp; ', sty, esc(t))]; %#ok<AGROW>
+            end
         end
 
         % SV, November 12, 2026: I added
@@ -11540,11 +12855,21 @@ classdef FCXD_SVv1 < handle
             s = e.message; l = lower(s);
             if contains(l, 'videoinput') && (contains(l, 'undefined') || contains(l, 'unrecognized'))
                 m = 'Camera: the Image Acquisition Toolbox is missing. Press "Setup check" in the Rig panel.';
-            elseif contains(l, 'adaptorname') || (contains(l, 'pointgrey') && contains(l, 'adaptor'))
-                m = 'Camera: the Point Grey camera package is missing. Press "Setup check" in the Rig panel.';
+            % SV, December 10, 2026: I changed
+            % elseif contains(l, 'adaptorname') || (contains(l, 'pointgrey') && contains(l, 'adaptor'))
+            %     m = 'Camera: the Point Grey camera package is missing. Press "Setup check" in the Rig panel.';
+            % elseif contains(l, 'no devices') || contains(l, 'device id') || contains(l, 'deviceid')
+            %     m = ['Camera: no camera found. Check its USB cable, close FlyCap2 or any other program ' ...
+            %         'using the camera, then try again.'];
+            % to this:
+            % (v1.7.9, 5th Flr 2026-12-10: with the camera unplugged MATLAB says "There are no devices installed for the
+            % specified ADAPTORNAME", and the word ADAPTORNAME made the app blame the package. "No devices" goes first)
             elseif contains(l, 'no devices') || contains(l, 'device id') || contains(l, 'deviceid')
                 m = ['Camera: no camera found. Check its USB cable, close FlyCap2 or any other program ' ...
                     'using the camera, then try again.'];
+            elseif contains(l, 'adaptorname') || (contains(l, 'pointgrey') && contains(l, 'adaptor'))
+                m = 'Camera: the Point Grey camera package is missing. Press "Setup check" in the Rig panel.';
+            %
             else
                 m = ['Camera: ' s '  (Check the camera''s USB cable and close other programs using it.)'];
             end

@@ -136,7 +136,57 @@ classdef FCXD_Plot_SVv1 < handle
         % VERSION = '1.3.1 (2026-12-07)'
         % to this (each mouse's group from the TMS day, else its first conflict day, in every view, and a mismatch
         % reported; Sam's pick B):
-        VERSION = '1.3.2 (2026-12-07)'
+        % SV, December 7, 2026: I changed
+        % VERSION = '1.3.2 (2026-12-07)'
+        % to this (FCXD_Plot_SVv1.4.0: TMS Binned and First 10 trains, the Measure menu, Sam's picks A and T2):
+        % SV, December 8, 2026: I changed
+        % VERSION = '1.4.0 (in progress)'
+        % to this (Sam: "give Rm C and Cajal the most recent plot with the new TMS metrics. just not 5th or github"):
+        % SV, December 9, 2026: I changed
+        % VERSION = '1.4.0 (2026-12-08)'
+        % to this (FCXD_Plot_SVv1.5.0: free day tags such as OFT and tms_EZM, Sam to the 5th thread: "free day tags"):
+        % SV, December 10, 2026: I changed
+        % VERSION = '1.5.0 (in progress)'
+        % to this (Sam: "Yes, release", to Cajal, 5th and Rm C):
+        % SV, December 10, 2026: I changed
+        % VERSION = '1.5.0 (2026-12-10)'
+        % to this (Sam: lighter gray and pulse lines in First 10 trains, "TMS train binned" with pulse lines):
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.1 (in progress)'
+        % to this (Sam: "Yes, release", for the 12-16 work: the tone-onset Shock menu, the tone and shock lines on
+        % every tone-aligned panel, Avoidance vs reward with pickable axes, the paired bar labels with the day on top,
+        % Tone vs ITI both zones, and the preference index beside every paired row with a pooled habituation bar):
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.1 (2026-12-17)'
+        % to this (Sam, in the Rm C thread after seeing 1.5.1: drop "both zones" from the title and take the two pages
+        % it replaced out of the menu):
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.2 (in progress)'
+        % to this (Sam: "Yes, release", for the three asks he typed in the Rm C thread: the Tone vs ITI rename with the
+        % two pages it replaced off the menu, the pooled habituation window marked on Platform vs reward, and one
+        % identical right-hand plot on all four preference pages)
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.2 (2026-12-17)'
+        % to this (Sam, in the Rm C thread at 14:10-14:20: a colour menu for Sham and every control group, a
+        % normalization switch to the Hab baseline, and a new look for habituation days on Tone preference):
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.3 (in progress)'
+        % to this (Sam, through the Rm C thread: "release 1.5.3 when it's done")
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.3 (2026-12-17)'
+        % to this. 1.5.3 is released and this source has moved on (the bin buttons, the timecourse renames, the
+        % toolbar fix), so it must not read as a release: the core's T31 tests whatever add-on source sits beside it
+        % UNLESS the version says "in progress", and it caught my ToggleButton bug only because this line still
+        % claimed to be 1.5.3. Bump it the moment a release is frozen, not when the next one is ready.
+        % SV, December 17, 2026: I changed
+        % VERSION = '1.5.4 (in progress)'
+        % to this (Sam: "Yes, release it", for the bin picker, the two timecourse renames and the toolbar fix)
+        VERSION = '1.5.4 (2026-12-17)'
+        %
+        %
+        %
+        %
+        %
         %
         %
         %
@@ -180,8 +230,21 @@ classdef FCXD_Plot_SVv1 < handle
         %     'showTable', false)     % what is shown
         % to this (+ silentHab, "Silent tones during habituation", and habBand, the Hab baseline band: both ticked by
         % default, Sam 2026-11-29):
+        % SV, December 16, 2026: I changed
+        % Sel = struct('id', 'freezing', 'day', '', 'days', {{}}, 'bins', 'three', 'zone', '', 'showMice', true, ...
+        %     'showTable', false, 'silentHab', true, 'habBand', true)     % what is shown
+        % to this (+ xAxis and yAxis, Avoidance vs reward's two menus, fplot.axis_list ids; Sam: "can i chose what to
+        % plot on each axis?"):
+        % SV, December 17, 2026: I changed
+        % Sel = struct(..., 'silentHab', true, 'habBand', true, 'xAxis', 'reward_iti', 'yAxis', 'avoided')
+        % to this (+ normHab, Sam's "Normalize conflict days to habituation", OFF by default so nothing he looks at
+        % today changes until he ticks it)
         Sel = struct('id', 'freezing', 'day', '', 'days', {{}}, 'bins', 'three', 'zone', '', 'showMice', true, ...
-            'showTable', false, 'silentHab', true, 'habBand', true)     % what is shown
+            'showTable', false, 'silentHab', true, 'habBand', true, 'normHab', false, ...
+            'binPick', [true false false], ...
+            'xAxis', 'reward_iti', 'yAxis', 'avoided')   % SV, December 17, 2026: + binPick, default tones 1-3
+        %
+        %
         %
         %
         V = []                      % last fplot.view_data result (what is drawn)
@@ -193,6 +256,11 @@ classdef FCXD_Plot_SVv1 < handle
         %
         % SV, November 29, 2026: I added (Sam: a "Y max" box, one top for every axis, remembered per behavior)
         YMax = []                   % containers.Map, behavior id -> Y max (none = automatic); SettingsDir\y_max.json
+        % SV, December 17, 2026: I added (Sam: "the right hand plots should correspond to the left hand plots, so when
+        % i select a bin in that tab, that should apply to the right hand plots on that tab. other tabs may select
+        % different bins so the right and left plots in those tabs should align to that selected bin in that tab". So
+        % the pick belongs to the tab, not to the app: each behavior keeps its own, and both of a tab's plots use it)
+        BinPicks = []               % containers.Map, behavior id -> logical over the bins
         Highlight = ''              % the clicked mouse ('' = none), Sam's "combine them" (B + C), 2026-11-29
         MouseOrder = {}             % the mice in the Mice panel's order: each one's style (fplot.mouse_style)
         %
@@ -274,8 +342,15 @@ classdef FCXD_Plot_SVv1 < handle
         function [names, members] = dayGroups(days)
             % the Day menu's groups (Sam, 2026-11-21: "options for all habituation days and all conflict days
             % (training & retrieval)"): Hab* days; Train* + Retr* days (not Test or Ext). A group with no day is left out.
-            hab = days(startsWith(lower(days), 'hab'));
-            con = days(startsWith(lower(days), {'train', 'retr'}));
+            % SV, December 9, 2026: I changed
+            % hab = days(startsWith(lower(days), 'hab'));
+            % con = days(startsWith(lower(days), {'train', 'retr'}));
+            % to this (FCXD_Plot_SVv1.5.0: FCXD days only, fplot.day_kind, so a free day tag such as RetrOFT is in
+            % neither group):
+            kinds = cellfun(@fplot.day_kind, days, 'UniformOutput', false);
+            hab = days(strcmp(kinds, 'hab'));
+            con = days(ismember(kinds, {'train', 'retr'}));
+            %
             names = {'All habituation days', 'All conflict days'};
             members = {hab, con};
             keep = ~cellfun(@isempty, members);
@@ -305,15 +380,30 @@ classdef FCXD_Plot_SVv1 < handle
             %     'name starts with TMS (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT ' ...
             %     'recordings straight into it.'];
             % to this (TMS anywhere in the name and the Tms1 / Sham10 folders, DeepLabCut's two places; all since 1.2.0):
+            % SV, December 9, 2026: I changed
+            % s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
+            %     'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
+            %     'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
+            %     '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
+            %     'Day folder, next to the session folders. Any name works. For the TMS events, make a folder with TMS ' ...
+            %     'in its name (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT recordings into ' ...
+            %     'it, straight in or in folders named Tms1, Tms10, Sham1, Sham10 (session and group come from those ' ...
+            %     'names). For DeepLabCut instead of QuickTrack, put each session''s DLC .csv next to its video, or all ' ...
+            %     'of them in a DLC Data folder next to the Day folders.'];
+            % to this (FCXD_Plot_SVv1.5.0: your own day tags such as OFT, and sessions saved with Folders from the ID
+            % off, which sit straight in Record to):
             s = ['Open folder... wants the experiment folder, the top one that holds the Day folders. FCXD makes ' ...
-                'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1 or HabD2), one folder ' ...
-                'per session inside it (named with the whole Experiment ID), and a QuickTrack folder in each session ' ...
-                '(the live track the Behavior view reads). For the Photometry view, drop each TDT recording into its ' ...
-                'Day folder, next to the session folders. Any name works. For the TMS events, make a folder with TMS ' ...
-                'in its name (e.g. TMS or TmsD1) next to the Day folders and drop the TMS day''s TDT recordings into ' ...
-                'it, straight in or in folders named Tms1, Tms10, Sham1, Sham10 (session and group come from those ' ...
-                'names). For DeepLabCut instead of QuickTrack, put each session''s DLC .csv next to its video, or all ' ...
-                'of them in a DLC Data folder next to the Day folders.'];
+                'this layout under it. One folder per day (condition_day, e.g. tms_TrainD1, HabD2, or your own day ' ...
+                'tag such as OFT or tms_EZM), one folder per session inside it (named with the whole Experiment ID), ' ...
+                'and a QuickTrack folder in each session (the live track the Behavior view reads). For the Photometry ' ...
+                'view, drop each TDT recording into its Day folder, next to the session folders. Any name works. For ' ...
+                'the TMS events, make a folder with TMS in its name (e.g. TMS or TmsD1) next to the Day folders and ' ...
+                'drop the TMS day''s TDT recordings into it, straight in or in folders named Tms1, Tms10, Sham1, ' ...
+                'Sham10 (session and group come from those names). For DeepLabCut instead of QuickTrack, put each ' ...
+                'session''s DLC .csv next to its video, or all of them in a DLC Data folder next to the Day folders. ' ...
+                'Sessions recorded with Folders from the ID turned off are saved straight in Record to. Put them in ' ...
+                'Day folders like these to plot them.'];
+            %
             %
         end
 
@@ -355,9 +445,37 @@ classdef FCXD_Plot_SVv1 < handle
             % to this (Sam: "you may also need to update the folder structure graphic in plot": the TMS day with TMS
             % anywhere in its name and its optional Tms1 / Sham10 folders, since 1.2.0, and the two DeepLabCut places,
             % a .csv in the session folder or one DLC Data folder, since 1.2.0):
+            % SV, December 9, 2026: I changed
+            % L = struct('text', { ...
+            %     ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
+            %     [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
+            %     [' ' a ' Experiment ID        one session'], ...
+            %     ['  ' a ' QuickTrack\         the live track'], ...
+            %     ['  ' a ' DLC .csv            DeepLabCut, optional'], ...
+            %     [' ' a ' TDT recording        photometry, any name'], ...
+            %     [a ' TMS day               TMS in its name'], ...
+            %     [' ' a ' Tms1, Sham10 ...     optional, session + group'], ...
+            %     [a ' DLC Data\             DeepLabCut, optional']}, ...
+            %     'tip', { ...
+            %     'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
+            %     'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+            %     'One folder per session, named with the whole Experiment ID', ...
+            %     'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
+            %     ['A DeepLabCut .csv for this session, next to its video (where DeepLabCut saves it). Optional. With ' ...
+            %      'one, the Tracking switch offers DeepLabCut instead of QuickTrack'], ...
+            %     ['A TDT recording (the block folder Synapse makes), dropped into the Day folder next to the ' ...
+            %      'sessions, for the Photometry view. Any name works'], ...
+            %     ['A folder with TMS anywhere in its name (TMS, TmsD1, PVFP_TmsSham_photometry ...), next to the Day ' ...
+            %      'folders, with the TMS day''s TDT recordings, for Photometry''s TMS events'], ...
+            %     ['Optional folders inside the TMS day named Tms or Sham and the session number (Tms1, Tms10, Sham1, ' ...
+            %      'Sham10). Each recording''s session and group then come from them. Without them, drop the ' ...
+            %      'recordings straight into the TMS day'], ...
+            %     ['One folder for every session''s DeepLabCut .csv, next to the Day folders, each matched to its ' ...
+            %      'session by the camera_YYYY-MM-DD_HH-MM-SS in its name. Optional']});
+            % to this (FCXD_Plot_SVv1.5.0: your own day tags too, e.g. OFT, in the condition_day line and its tip):
             L = struct('text', { ...
                 ['YYYY-MM-DD_experiment   ' char(8592) ' open this one'], ...
-                [a ' condition_day         e.g. tms_TrainD1, HabD2'], ...
+                [a ' condition_day         e.g. tms_TrainD1, HabD2, OFT'], ...
                 [' ' a ' Experiment ID        one session'], ...
                 ['  ' a ' QuickTrack\         the live track'], ...
                 ['  ' a ' DLC .csv            DeepLabCut, optional'], ...
@@ -367,7 +485,8 @@ classdef FCXD_Plot_SVv1 < handle
                 [a ' DLC Data\             DeepLabCut, optional']}, ...
                 'tip', { ...
                 'The experiment folder, its date and then its name, e.g. 2026-11-30_SST.hM4Di.IT.CGaMP_PMA_TMS', ...
-                'condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms)', ...
+                ['condition_day from the Experiment ID, e.g. tms_TrainD1 (HabD2 when the ID has no sham/tms), or ' ...
+                 'your own day tag such as OFT or tms_EZM (letters and digits, starting with a letter)'], ...
                 'One folder per session, named with the whole Experiment ID', ...
                 'QuickTrack holds the live track (.csv, .mat) the Behavior view reads, the track map, and the box photo', ...
                 ['A DeepLabCut .csv for this session, next to its video (where DeepLabCut saves it). Optional. With ' ...
@@ -382,7 +501,31 @@ classdef FCXD_Plot_SVv1 < handle
                 ['One folder for every session''s DeepLabCut .csv, next to the Day folders, each matched to its ' ...
                  'session by the camera_YYYY-MM-DD_HH-MM-SS in its name. Optional']});
             %
+            %
         end
+
+        % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, free day tags; the folder template's example, Sam's
+        % mock-up B, "Plot folder diagram, free day tags - options A B C (2026-12-09)", picked in his place after
+        % 5 minutes)
+        function X = folderExample()
+            % an experiment with two free day tags, drawn under the folder template
+            a = char(9492);
+            X = struct('text', { ...
+                '2026-12-09_OpenField_EZM', ...
+                [a ' OFT'], ...
+                [' ' a ' Mouse_01_OFT_SV_Dec9'], ...
+                ['  ' a ' QuickTrack\'], ...
+                [a ' tms_EZM'], ...
+                [' ' a ' Mouse_01_tms_EZM_SV_Dec9']}, ...
+                'tip', { ...
+                'An experiment with two days, each with its own day tag', ...
+                'A Day folder named with the day tag, letters and digits with no _', ...
+                'A session, named with the whole Experiment ID. The day tag sits just before the initials and the date', ...
+                'The live track the Behavior view reads', ...
+                'A Day folder with a group in front of the day tag (sham_ or tms_)', ...
+                'A session of the tms group on the EZM day'});
+        end
+        %
 
         function [kind, up] = whichFolder(root)
             % what a picked folder looks like, so a wrong pick can say which folder to open instead:
@@ -397,7 +540,17 @@ classdef FCXD_Plot_SVv1 < handle
             s = s([s.isdir] & ~startsWith({s.name}, '.'));
             for i = 1:numel(s)
                 if isfolder(fullfile(root, s(i).name, 'QuickTrack'))
-                    kind = 'day'; up = fileparts(root);
+                    % SV, December 9, 2026: I changed
+                    % kind = 'day'; up = fileparts(root);
+                    % to this (FCXD_Plot_SVv1.5.0: sessions saved straight in a folder that is not a Day folder, as with
+                    % Folders from the ID off, are 'flat'; the folder above has no Day folders either):
+                    [par, nm, ex] = fileparts(root);
+                    if isempty(fplot.day_folder(par, [nm ex]))
+                        kind = 'flat';
+                    else
+                        kind = 'day'; up = par;
+                    end
+                    %
                     return;
                 end
             end
@@ -607,11 +760,18 @@ classdef FCXD_Plot_SVv1 < handle
                 switch kind
                     case 'day',     msg = 'This looks like a Day folder. Open the experiment folder above it.';
                     case 'session', msg = 'This looks like a session folder. Open the experiment folder two levels up.';
+                    % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, sessions saved without Day folders)
+                    case 'flat',    msg = 'These sessions sit straight in this folder. Put them in Day folders to plot them.';
+                    %
                     otherwise,      msg = 'No Day folders with live QuickTrack data here. Open the experiment folder.';
                 end
                 obj.folderGuide(msg, up);
                 %
-                obj.status('No sessions with live QuickTrack data in this folder (it needs Day folders, e.g. TrainD1).');
+                % SV, December 9, 2026: I changed
+                % obj.status('No sessions with live QuickTrack data in this folder (it needs Day folders, e.g. TrainD1).');
+                % to this (FCXD_Plot_SVv1.5.0, free day tags):
+                obj.status('No sessions with live QuickTrack data in this folder (it needs Day folders, e.g. TrainD1 or OFT).');
+                %
                 return;
             end
             obj.U.calcBtn.Enable = 'on';
@@ -678,6 +838,14 @@ classdef FCXD_Plot_SVv1 < handle
                 else
                     obj.Sel.(varargin{k}) = varargin{k + 1};
                 end
+            end
+            %
+            % SV, December 17, 2026: I added (the bins belong to the tab, Sam: "other tabs may select different bins
+            % so the right and left plots in those tabs should align to that selected bin in that tab". Changing
+            % behavior loads that tab's own pick, so leaving a page on tones 4-6 and coming back finds 4-6 again)
+            ki = find(strcmp(varargin(1:2:end), 'id'), 1, 'last');
+            if ~isempty(ki) && ~any(strcmp(varargin(1:2:end), 'binPick'))
+                obj.Sel.binPick = obj.binPickFor(varargin{2 * ki});
             end
             %
             % SV, November 30, 2026: I added (the zone Sam picks is kept apart from the zone shown, see ZonePick)
@@ -856,6 +1024,11 @@ classdef FCXD_Plot_SVv1 < handle
             if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
                 delete(obj.U.colourPop);
             end
+            % SV, December 17, 2026: I added (the greys' list opens beside the menu, so it closes with it)
+            if isfield(obj.U, 'greyPop') && ~isempty(obj.U.greyPop) && isvalid(obj.U.greyPop)
+                delete(obj.U.greyPop);
+            end
+            %
             obj.styleIconButton();
             if ~isempty(obj.V), obj.drawOnly(); end
         end
@@ -906,6 +1079,53 @@ classdef FCXD_Plot_SVv1 < handle
         % SV, November 29, 2026: I added (Sam's Y max box: "for pokes # there is one crazy outlier, can we account
         % for this and set max on y axis to 50?"; his picks: in the Behavior panel, one top for every axis,
         % remembered per behavior, empty = automatic. The view only: nothing is recalculated)
+        % SV, December 16, 2026: I added the three methods below (Sam, 2026-12-16: "can i chose what to plot on each
+        % axis? i can have some common coparisons to preselect"). The picks are kept per behavior in Sel and go on
+        % the Calculate side, since they change the numbers.
+        function setAxis(obj, which, id)
+            obj.Sel.(which) = id;
+            obj.setView(which, id);
+        end
+
+        function setPair(obj, pairId)
+            if isempty(pairId), obj.syncControls(); return; end
+            [~, PR] = fplot.axis_list();
+            k = find(strcmp({PR.id}, pairId), 1);
+            if isempty(k), return; end
+            obj.setView('xAxis', PR(k).x, 'yAxis', PR(k).y);
+        end
+
+        function syncAxisMenus(obj)
+            % the Compare, X and Y menus, in the Bins and Zone cells, for a scatter behavior only
+            if ~isfield(obj.U, 'xAxis'), return; end
+            L = fplot.metric_list();
+            it = L(strcmp({L.id}, obj.Sel.id));
+            on = ~isempty(it) && isfield(it, 'scatter') && it.scatter;
+            [AX, PR] = fplot.axis_list();
+            if ~isfield(obj.Sel, 'xAxis') || isempty(obj.Sel.xAxis), obj.Sel.xAxis = PR(1).x; end
+            if ~isfield(obj.Sel, 'yAxis') || isempty(obj.Sel.yAxis), obj.Sel.yAxis = PR(1).y; end
+            if ~any(strcmp({AX.id}, obj.Sel.xAxis)), obj.Sel.xAxis = PR(1).x; end
+            if ~any(strcmp({AX.id}, obj.Sel.yAxis)), obj.Sel.yAxis = PR(1).y; end
+            obj.U.xAxis.Value = obj.Sel.xAxis;
+            obj.U.yAxis.Value = obj.Sel.yAxis;
+            k = find(strcmp({PR.x}, obj.Sel.xAxis) & strcmp({PR.y}, obj.Sel.yAxis), 1);
+            if isempty(k), obj.U.cmp.Value = ''; else, obj.U.cmp.Value = PR(k).id; end
+            % SV, December 17, 2026: I changed (the six controls live in obj.U.axisBar now, so the bar is what shows
+            % or hides, and column 6 is the spare room it borrows; see the ColumnWidth note in buildUI)
+            obj.U.axisBar.Visible = onOff(on);
+            p0 = obj.U.axisBar.Parent;
+            w = p0.ColumnWidth; w{6} = 0;
+            if on, w{6} = 160; end
+            p0.ColumnWidth = w;
+            %
+            set([obj.U.bins.group, obj.U.zone.group, obj.U.binsLblB, obj.U.zoneLblB], 'Visible', onOff(~on));
+            % SV, December 17, 2026: I added (Avoidance vs reward hides the Bins cell, so the bin buttons go too;
+            % syncBinPick decides which of the two pickers that cell shows the rest of the time)
+            if on, obj.U.binPick.panel.Visible = 'off'; else, obj.syncBinPick(); end
+            %
+        end
+        %
+
         function setYMax(obj, value)
             % value: a number above 0, or '' / [] for automatic; for the behavior shown, kept for next time
             if ischar(value) || isstring(value)
@@ -995,12 +1215,18 @@ classdef FCXD_Plot_SVv1 < handle
         %
 
         function setGroupColour(obj, group, colourName)
-            % one experimental group's colour (a palette name), kept for every experiment; redraws
+            % one group's colour (a palette name), kept for every experiment; redraws. SV, December 17, 2026: any
+            % group now, control groups included (it used to say "one experimental group's")
             obj.GroupColours(lower(group)) = colourName;
             obj.saveColours();
             if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
                 delete(obj.U.colourPop);
             end
+            % SV, December 17, 2026: I added (the greys' list opens beside the menu, so it closes with it)
+            if isfield(obj.U, 'greyPop') && ~isempty(obj.U.greyPop) && isvalid(obj.U.greyPop)
+                delete(obj.U.greyPop);
+            end
+            %
             [pn, prgb] = fplot.palette();
             c = prgb(strcmp(pn, colourName), :);
             if isempty(c), return; end
@@ -1030,6 +1256,15 @@ classdef FCXD_Plot_SVv1 < handle
             b = findobj(obj.U.miceGrid, 'Type', 'uibutton');
             k = find(arrayfun(@(x) strcmpi(x.UserData, group), b), 1);
             if ~isempty(k), obj.colourMenu(b(k)); end
+        end
+
+        % SV, December 17, 2026: I added (open the greys' list from a check, as hovering its row does)
+        function openGreyMenu(obj)
+            if ~isfield(obj.U, 'colourPop') || isempty(obj.U.colourPop) || ~isvalid(obj.U.colourPop), return; end
+            % SV, December 17, 2026: the greys' row is a uibutton (see colourMenu), found by the family it carries
+            row = findall(obj.U.colourPop, 'Type', 'uibutton', '-function', ...
+                @(h) isstruct(h.UserData) && isfield(h.UserData, 'names'));
+            if ~isempty(row), obj.greyMenu(row(1)); end
         end
 
         function useExperiment(obj, E)
@@ -1071,6 +1306,17 @@ classdef FCXD_Plot_SVv1 < handle
             o = struct('id', obj.Sel.id, 'days', {days}, 'zone', obj.Sel.zone, 'bins', obj.Sel.bins, ...
                 'mice', {obj.checkedMice()}, 'cache', obj.Cache, 'groupColours', obj.GroupColours);
             [o.silentHab, o.habBand] = obj.habEffective(days);     % SV, November 29, 2026: I added
+            % SV, December 17, 2026: I added (Sam's "Normalize conflict days to habituation": on only where the box is
+            % both ticked and usable, the same rule syncHabBoxes greys it by, so a tick left over from another
+            % behavior cannot quietly change the numbers on one that has no habituation baseline)
+            o.binPick = obj.Sel.binPick;   % SV, December 17, 2026: I added (which tones the Preference pages use)
+            o.normHab = logical(obj.Sel.normHab) && o.habBand && ...
+                ~any(strcmp(obj.Sel.id, {'reward_tone_iti', 'zone_tone_vs_iti', 'reward_tone_vs_iti', ...
+                'platform_tone_vs_iti', 'avoid_vs_reward'}));
+            %
+            % SV, December 16, 2026: I added (Avoidance vs reward's two axes, fplot.axis_list ids)
+            o.xAxis = obj.Sel.xAxis; o.yAxis = obj.Sel.yAxis;
+            %
             key = obj.viewKey(days, o.mice);             % SV, November 26, 2026: I added (the choices now, see Views)
             if withProgress, o.progressFcn = @(f, what) obj.progress(3, f, what); end   % SV, November 21, 2026: I added
             obj.U.viewNote.Text = 'Calculating...';
@@ -1292,7 +1538,12 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.status = uilabel(g, 'Text', 'Open an experiment folder.', 'FontColor', muted);
 
             body = uigridlayout(g, [1 2], 'Padding', 0, 'ColumnSpacing', 8);
-            body.ColumnWidth = {220, '1x'};
+            % SV, December 17, 2026: I changed
+            % body.ColumnWidth = {220, '1x'};
+            % to this (Sam's own wording for the new box, "Normalize conflict days to habituation", ran off the end of
+            % a 220 px panel and read "...to habitua…". The words are his, so the panel gives them the room)
+            body.ColumnWidth = {250, '1x'};
+            %
             % SV, November 29, 2026: I changed
             % left = uigridlayout(body, [2 1], 'Padding', 0, 'RowSpacing', 8);
             % left.RowHeight = {'1x', 230};
@@ -1317,6 +1568,12 @@ classdef FCXD_Plot_SVv1 < handle
             %
             obj.U.tree = uitree(bg, 'SelectionChangedFcn', @(~, ev) obj.onBehaviour(ev.SelectedNodes));
             L = fplot.metric_list();
+            % SV, December 17, 2026: I added (Sam, in the Rm C thread: "now you can also get rid of the tabs this was
+            % designed to replace: reward, tone vs iti and platform, tone v iti". A hidden item gets no node, and no
+            % empty section is drawn either; everything behind it still works, because Tone vs ITI is built from those
+            % two pages, fplot.metric_list hidden)
+            L = L(~[L.hidden]);
+            %
             secs = unique({L.section}, 'stable');
             for s = 1:numel(secs)
                 sn = uitreenode(obj.U.tree, 'Text', secs{s});
@@ -1365,17 +1622,59 @@ classdef FCXD_Plot_SVv1 < handle
             % to this (+ the "How it's calculated" button after Show numbers, Sam's pick A):
             ctl = uigridlayout(right, [1 9], 'Padding', 0, 'ColumnSpacing', 8);
             ctl.Layout.Row = 1; ctl.Layout.Column = [1 2];
-            ctl.ColumnWidth = {96, 34, 246, 40, 260, 130, 130, 160, '1x'};
+            % SV, December 9, 2026: I changed
+            % ctl.ColumnWidth = {96, 34, 246, 40, 260, 130, 130, 160, '1x'};
+            % to this (four Bins buttons of 66 px, FCXD_Plot_SVv1.5.0):
+            % SV, December 17, 2026: I changed
+            % ctl.ColumnWidth = {96, 34, 268, 40, 260, 130, 130, 160, '1x'};
+            % to this (Sam, on an Avoidance vs reward screenshot: "formatting is a bit off here". Column 6 held "Show
+            % each mouse", which moved to the Days panel this afternoon, and every control after it slid one column
+            % left, so the Compare / X / Y menus landed on top of Show numbers and the Compare label was cut to "Co…".
+            % Column 6 is now spare room that only Avoidance vs reward opens, syncAxisMenus, and EVERY child below
+            % names its own column, so removing one can never shift the others again)
+            ctl.ColumnWidth = {96, 34, 268, 40, 260, 0, 130, 160, '1x'};
+            %
+            %
             %
             % Sam, 2026-11-20: "i only want it to calculate when i go to that behavior tab and click 'calculate'"
             % (also reads new days: never on its own, never while recording)
             obj.U.calcBtn = uibutton(ctl, 'Text', 'Calculate', 'Enable', 'off', 'FontWeight', 'bold', ...
                 'Tooltip', 'Read the days this plot needs (new sessions too) and calculate this plot only', ...
                 'ButtonPushedFcn', @(~, ~) obj.calculate());
-            uilabel(ctl, 'Text', 'Bins', 'FontWeight', 'bold');
-            obj.U.bins = segmented(ctl, {'Each tone', '3 tones', 'All tones'}, {'each', 'three', 'all'}, 80, ...
-                @(v) obj.setView('bins', v));
-            uilabel(ctl, 'Text', 'Zone', 'FontWeight', 'bold');
+            % SV, December 16, 2026: I changed
+            % uilabel(ctl, 'Text', 'Bins', 'FontWeight', 'bold');
+            % to this (kept, so Avoidance vs reward can hide it and put Compare there: syncAxisMenus):
+            obj.U.binsLblB = uilabel(ctl, 'Text', 'Bins', 'FontWeight', 'bold');
+            %
+            % SV, December 9, 2026: I changed
+            % obj.U.bins = segmented(ctl, {'Each tone', '3 tones', 'All tones'}, {'each', 'three', 'all'}, 80, ...
+            %     @(v) obj.setView('bins', v));
+            % to this (FCXD_Plot_SVv1.5.0: + Session, the whole recording as one window, for days without tones such
+            % as OFT; Sam's mock-up A picked in his place after 5 minutes. 66 px buttons, so the four take about the
+            % room the three did):
+            obj.U.bins = segmented(ctl, {'Each tone', '3 tones', 'All tones', 'Session'}, ...
+                {'each', 'three', 'all', 'session'}, 66, @(v) obj.setView('bins', v));
+            obj.U.bins.buttons(4).Tooltip = 'The whole recording as one window, so days without tones work too';
+            %
+            % SV, December 17, 2026: I added (Sam's pick B of the bin-picker mock-ups: on the Preference pages the
+            % Bins cell holds buttons that TOGGLE, several at a time, saying which tones go into the numbers. Default
+            % 1-3, his precedent. It sits in the same cell as the Bins picker and only one of the two is shown,
+            % syncBinPick below, because on those pages the old picker changed nothing at all, which is the rule he
+            % gave the same afternoon: a control that cannot change the analysis is greyed or gone)
+            obj.U.binPick = multiToggle(ctl, {'1-3', '4-6', '7-9'}, 62, @(k, v) obj.onBinPick(k, v));
+            % it shares the Bins cell with the picker above, so the toolbar keeps its columns whichever is shown
+            obj.U.binPick.panel.Layout.Row = obj.U.bins.group.Layout.Row;
+            obj.U.binPick.panel.Layout.Column = obj.U.bins.group.Layout.Column;
+            for q = 1:numel(obj.U.binPick.buttons)
+                obj.U.binPick.buttons(q).Tooltip = ['Which tones go into every number on this page. Several can be ' ...
+                    'on at once; at least one stays on'];
+            end
+            %
+            % SV, December 16, 2026: I changed
+            % uilabel(ctl, 'Text', 'Zone', 'FontWeight', 'bold');
+            % to this (kept, as the Bins label above):
+            obj.U.zoneLblB = uilabel(ctl, 'Text', 'Zone', 'FontWeight', 'bold');
+            %
             % SV, November 20, 2026: I changed
             % obj.U.zone = segmented(ctl, {'Whole box', 'Platform', 'Reward', 'Every zone'}, ...
             %     {'', 'platform', 'reward', '*'}, 84, @(v) obj.setView('zone', v));
@@ -1384,8 +1683,12 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.zone = segmented(ctl, {'Platform', 'Reward', 'All zones'}, ...
                 {'platform', 'reward', ''}, 84, @(v) obj.setView('zone', v));
             %
-            obj.U.showMice = uicheckbox(ctl, 'Text', 'Show each mouse', 'Value', true, ...
-                'ValueChangedFcn', @(s, ~) obj.setView('showMice', s.Value));
+            % SV, December 17, 2026: I removed the "Show each mouse" box from this toolbar (Sam: "you can move the show
+            % each mouse checkbox here too", meaning the Days panel, where buildDays now creates it under the
+            % habituation boxes). It is the same obj.U.showMice, so syncControls and setView are unchanged.
+            % obj.U.showMice = uicheckbox(ctl, 'Text', 'Show each mouse', 'Value', true, ...
+            %     'ValueChangedFcn', @(s, ~) obj.setView('showMice', s.Value));
+            %
             % Sam, 2026-11-20: "The raw data table doesn't need to show up automatically ... a button that drops it down"
             obj.U.numbersBtn = uibutton(ctl, 'state', 'Text', ['Show numbers ' char(9662)], 'Value', false, ...
                 'ValueChangedFcn', @(s, ~) obj.toggleNumbers(s.Value));
@@ -1394,6 +1697,51 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.infoBtn = uibutton(ctl, 'Text', ['How it''s calculated ' char(8599)], 'Enable', 'off', ...
                 'Tooltip', 'How the plots shown were calculated: the behavior, the bins and the zone', ...
                 'ButtonPushedFcn', @(~, ~) obj.showInfo());
+            %
+            % SV, December 16, 2026: I added (Sam, on Avoidance vs reward: "can i chose what to plot on each axis? i
+            % can have some common coparisons to preselect". Compare, X and Y sit in the Bins and Zone cells, which do
+            % nothing for this behavior; syncControls shows one set or the other)
+            [AXL, PRL] = fplot.axis_list();
+            obj.U.cmpLbl = uilabel(ctl, 'Text', 'Compare', 'FontWeight', 'bold', 'Visible', 'off');
+            obj.U.cmp = uidropdown(ctl, 'Items', [{'(your own)'}, {PRL.name}], 'ItemsData', [{''}, {PRL.id}], ...
+                'Visible', 'off', 'Tooltip', 'A ready-made pair of axes', ...
+                'ValueChangedFcn', @(s, ~) obj.setPair(s.Value));
+            obj.U.xLbl = uilabel(ctl, 'Text', 'X', 'FontWeight', 'bold', 'Visible', 'off');
+            obj.U.xAxis = uidropdown(ctl, 'Items', {AXL.name}, 'ItemsData', {AXL.id}, 'Visible', 'off', ...
+                'Tooltip', 'What the across axis shows, one number per mouse per day', ...
+                'ValueChangedFcn', @(s, ~) obj.setAxis('xAxis', s.Value));
+            obj.U.yLbl = uilabel(ctl, 'Text', 'Y', 'FontWeight', 'bold', 'Visible', 'off');
+            obj.U.yAxis = uidropdown(ctl, 'Items', {AXL.name}, 'ItemsData', {AXL.id}, 'Visible', 'off', ...
+                'Tooltip', 'What the up axis shows, one number per mouse per day', ...
+                'ValueChangedFcn', @(s, ~) obj.setAxis('yAxis', s.Value));
+            % SV, December 17, 2026: I changed
+            % cells = {obj.U.cmpLbl, 2; obj.U.cmp, 3; obj.U.xLbl, 4; obj.U.xAxis, 5; obj.U.yLbl, 6; obj.U.yAxis, 7};
+            % for q = 1:size(cells, 1), cells{q, 1}.Layout.Row = 1; cells{q, 1}.Layout.Column = cells{q, 2}; end
+            % to this (the six scatter controls sit in their own bar spanning the Bins and Zone cells plus the spare
+            % column, instead of taking cells 2 to 7 one by one, which ran into Show numbers. Inside it the labels
+            % take what they need and the three menus share the rest, so none of them is cut off)
+            obj.U.axisBar = uigridlayout(ctl, [1 6], 'Padding', 0, 'ColumnSpacing', 6, 'Visible', 'off');
+            obj.U.axisBar.ColumnWidth = {'fit', '1x', 'fit', '1x', 'fit', '1x'};
+            obj.U.axisBar.Layout.Row = 1; obj.U.axisBar.Layout.Column = [2 6];
+            axKids = [obj.U.cmpLbl, obj.U.cmp, obj.U.xLbl, obj.U.xAxis, obj.U.yLbl, obj.U.yAxis];
+            for q = 1:numel(axKids)
+                axKids(q).Parent = obj.U.axisBar;
+                % a child keeps the Layout it had under the old parent, so cells 2 to 7 came across into a
+                % six-column bar and the menus landed on top of each other (seen on the first screenshot)
+                axKids(q).Layout.Row = 1;
+                axKids(q).Layout.Column = q;
+                axKids(q).Visible = 'on';   % the bar itself carries the showing and hiding now
+            end
+            %
+            % every toolbar child names its own column (see the note on ColumnWidth above)
+            obj.U.calcBtn.Layout.Column = 1;
+            obj.U.binsLblB.Layout.Column = 2;
+            obj.U.bins.group.Layout.Column = 3;
+            obj.U.binPick.panel.Layout.Column = 3;
+            obj.U.zoneLblB.Layout.Column = 4;
+            obj.U.zone.group.Layout.Column = 5;
+            obj.U.numbersBtn.Layout.Column = 7;
+            obj.U.infoBtn.Layout.Column = 8;
             %
             obj.U.viewNote = uilabel(ctl, 'Text', '', 'FontAngle', 'italic', 'FontColor', muted);
             try obj.U.viewNote.WordWrap = 'on'; catch, end   % SV, November 29, 2026: I added (two lines fit the row)
@@ -1627,8 +1975,23 @@ classdef FCXD_Plot_SVv1 < handle
                 'from the habituation days in the folder even when they are not ticked'], ...
                 'ValueChangedFcn', @(s, ~) obj.setView('habBand', s.Value));
             obj.U.bandBox.Layout.Row = nRows + 3; obj.U.bandBox.Layout.Column = [1 2];
-            obj.U.left.RowHeight{2} = 58 + 24 * nRows + 48;  % title, padding, the buttons, a row per day, 2 boxes
-            obj.syncHabBoxes();
+            % SV, December 17, 2026: I added (Sam, in the Rm C thread, picking where the switch goes: "i like 1. and you
+            % can move the show each mouse checkbox here too", then "just specify normalize conflict days to
+            % habituation". So two more boxes under the Hab ones: the normalization, and Show each mouse, which leaves
+            % the top toolbar. syncHabBoxes greys the normalization out when no habituation day is ticked or the
+            % behavior has no habituation baseline)
+            g.RowHeight = [g.RowHeight, {22, 22}];
+            obj.U.normBox = uicheckbox(g, 'Text', 'Normalize conflict days to habituation', ...
+                'Value', obj.Sel.normHab, ...
+                'Tooltip', ['Each mouse''s own habituation mean becomes its 0, and the conflict days show the change ' ...
+                'from it. The same number the Hab baseline band is drawn from, per mouse, zone and row'], ...
+                'ValueChangedFcn', @(s, ~) obj.setView('normHab', s.Value));
+            obj.U.normBox.Layout.Row = nRows + 4; obj.U.normBox.Layout.Column = [1 2];
+            obj.U.showMice = uicheckbox(g, 'Text', 'Show each mouse', 'Value', obj.Sel.showMice, ...
+                'ValueChangedFcn', @(s, ~) obj.setView('showMice', s.Value));
+            obj.U.showMice.Layout.Row = nRows + 5; obj.U.showMice.Layout.Column = [1 2];
+            obj.U.left.RowHeight{2} = 58 + 24 * nRows + 96;  % title, padding, the buttons, a row per day, 4 boxes
+            %
             %
             % SV, December 7, 2026: I added (folded away while a TMS event is shown, hideDays)
             if obj.DaysHidden, obj.U.left.RowHeight{2} = 0; end
@@ -1686,6 +2049,92 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.silentBox.Enable = onOff(habTicked);
             obj.U.bandBox.Enable = onOff(any(startsWith(lower(allDays), 'hab')) && ...
                 any(~startsWith(lower(days), 'hab')) && (logical(obj.Sel.silentHab) || ~habTicked));
+            % SV, December 17, 2026: I added (the normalization needs the same thing the band needs, a habituation day
+            % in the folder and a conflict day to show the change on, and a behavior that HAS a habituation baseline.
+            % Tone preference and the tone vs ITI pages have none, since no tone played then)
+            if isfield(obj.U, 'normBox') && isvalid(obj.U.normBox)
+                L = fplot.metric_list();
+                it = L(strcmp({L.id}, obj.Sel.id));
+                canNorm = ~isempty(it) && ~any(strcmp(obj.Sel.id, {'reward_tone_iti', 'zone_tone_vs_iti', ...
+                    'reward_tone_vs_iti', 'platform_tone_vs_iti', 'avoid_vs_reward'}));
+                obj.U.normBox.Value = logical(obj.Sel.normHab);
+                obj.U.normBox.Enable = onOff(canNorm && strcmp(obj.U.bandBox.Enable, 'on'));
+            end
+            %
+        end
+        %
+
+        % SV, December 17, 2026: I added (Sam's bin buttons, his pick B. The Bins cell shows ONE of the two pickers:
+        % the Preference pages use the toggles, because on them the old Each tone / 3 tones / All tones / Session
+        % picker changed nothing, and every other behavior keeps the old picker, because there the toggles would.
+        % That is his rule of the same afternoon, a control that cannot change the analysis does not sit there live)
+        % SV, December 17, 2026: I added (the timecourse Preference pages, where only Each tone and 3 tones apply)
+        % SV, December 17, 2026: I added (this tab's own bins, the default being tones 1-3, his precedent)
+        function p = binPickFor(obj, id)
+            p = [true false false];
+            if isempty(obj.BinPicks), obj.BinPicks = containers.Map(); end
+            if isKey(obj.BinPicks, id)
+                q = logical(obj.BinPicks(id));
+                if numel(q) == numel(p) && any(q), p = q; end
+            end
+        end
+
+        function tf = binsLimited(obj)
+            tf = any(strcmp(obj.Sel.id, {'reward_pref', 'reward_tone_iti'}));
+        end
+
+        function tf = binsArePick(obj)
+            % SV, December 17, 2026: I changed this list (it held the two timecourse pages as well until Sam said of
+            % Place preference "we only need each tone and 3 tones, with 3 tones as default", which is the grouping
+            % picker, not the filter. So the toggles live on the PAIRED pages, whose bars are one number per day)
+            tf = any(strcmp(obj.Sel.id, {'platform_vs_reward', 'zone_tone_vs_iti', 'reward_tone_vs_iti', ...
+                'platform_tone_vs_iti'}));
+        end
+
+        function syncBinPick(obj)
+            if ~isfield(obj.U, 'binPick') || ~isvalid(obj.U.binPick.panel), return; end
+            on = obj.binsArePick();
+            obj.U.binPick.panel.Visible = onOff(on);
+            obj.U.bins.group.Visible = onOff(~on);
+            obj.U.binsLblB.Text = 'Bins';
+            % SV, December 17, 2026: I added (Sam, on the Place preference page: "we only need each tone and 3 tones,
+            % with 3 tones as default". It is a timecourse, so All tones and Session would draw one point per day,
+            % which is what Platform vs reward's bars already are. They are greyed rather than taken away, his rule of
+            % the same afternoon, and the tooltip says where that number lives)
+            if ~on
+                lim = obj.binsLimited();
+                for q = 3:4
+                    obj.U.bins.buttons(q).Enable = onOff(~lim);
+                    if lim
+                        obj.U.bins.buttons(q).Tooltip = ['This page is a timecourse. For one number per day use ' ...
+                            'Platform vs reward, whose bars are the day'];
+                    end
+                end
+                if lim && any(strcmp(obj.Sel.bins, {'all', 'session'})), obj.Sel.bins = 'three'; pick(obj.U.bins, 'three'); end
+            end
+            %
+            if on
+                p = obj.Sel.binPick;
+                if numel(p) ~= numel(obj.U.binPick.buttons), p = [true, false(1, numel(obj.U.binPick.buttons) - 1)]; end
+                for k = 1:numel(obj.U.binPick.buttons), obj.U.binPick.buttons(k).Value = logical(p(k)); end
+            end
+        end
+
+        function onBinPick(obj, k, v)
+            % one bin button: at least one stays on, so unticking the last one puts it straight back
+            % SV, December 17, 2026: the name is bp, not p: checkcode read "p" as assigned and unused, because the
+            % early return below leaves it so on the one path that puts a button back
+            bp = logical(obj.Sel.binPick);
+            if numel(bp) ~= numel(obj.U.binPick.buttons), bp = [true, false(1, numel(obj.U.binPick.buttons) - 1)]; end
+            bp(k) = v;
+            if ~any(bp)
+                obj.U.binPick.buttons(k).Value = true;
+                obj.status('At least one bin stays on: the page needs some tones to average.');
+                return;
+            end
+            if isempty(obj.BinPicks), obj.BinPicks = containers.Map(); end
+            obj.BinPicks(obj.Sel.id) = bp;         % this tab's own bins, kept while the window is open
+            obj.setView('binPick', bp);
         end
         %
 
@@ -1768,9 +2217,15 @@ classdef FCXD_Plot_SVv1 < handle
             % groups, usually Sham and TMS); a group's own box shows or hides all its mice
             ug = unique(grp);
             % Sam, 2026-11-20: "let me chose the color for each experimental group" (A, a menu on each group)
-            [gNames, gCols, gRank, gPal, gCtrl] = fplot.group_style(ug, obj.GroupColours);
+            % SV, December 17, 2026: I changed
+            % [gNames, gCols, gRank, gPal, gCtrl] = fplot.group_style(ug, obj.GroupColours);
+            % [~, go] = sort(gRank);
+            % ug = ug(go); gNames = gNames(go); gCols = gCols(go, :); gPal = gPal(go); gCtrl = gCtrl(go);
+            % to this (gCtrl is gone: the control group has a colour menu like every other group now, below)
+            [gNames, gCols, gRank, gPal] = fplot.group_style(ug, obj.GroupColours);
             [~, go] = sort(gRank);
-            ug = ug(go); gNames = gNames(go); gCols = gCols(go, :); gPal = gPal(go); gCtrl = gCtrl(go);
+            ug = ug(go); gNames = gNames(go); gCols = gCols(go, :); gPal = gPal(go);
+            %
             multi = ~(numel(ug) == 1 && isempty(ug{1}));
             inG = cell(1, numel(ug));
             heights = {};
@@ -1810,17 +2265,29 @@ classdef FCXD_Plot_SVv1 < handle
                     gb.Layout.Row = row; gb.Layout.Column = [1 2];
                     %
                     obj.U.groupBoxes(end + 1) = gb;
-                    if gCtrl(k)                          % the control group keeps Control Grey
-                        lb = uilabel(obj.U.miceGrid, 'Text', 'Control Grey', 'FontSize', 11, ...
-                            'FontColor', [0.42 0.45 0.50]);
-                        lb.Layout.Row = row; lb.Layout.Column = 3;   % SV, November 29, 2026: was column 2
-                    else                                 % a colour menu: click, pick a name from the palette
+                    % SV, December 17, 2026: I changed
+                    % if gCtrl(k)                          % the control group keeps Control Grey
+                    %     lb = uilabel(obj.U.miceGrid, 'Text', 'Control Grey', 'FontSize', 11, ...
+                    %         'FontColor', [0.42 0.45 0.50]);
+                    %     lb.Layout.Row = row; lb.Layout.Column = 3;   % SV, November 29, 2026: was column 2
+                    % else                                 % a colour menu: click, pick a name from the palette
+                    %     cbtn = uibutton(...);
+                    %     ...
+                    % end
+                    % to this (Sam: "let me always chose the color of sham on all my behavior and photometry plots,
+                    % though default it to control grey". Every group, control or not, gets the same colour menu now;
+                    % fplot.group_style gives a control group Control Grey until he picks another)
+                    if isempty(ug{k})                    % mice with no group in their IDs: nothing to keep a pick under
+                        lb = uilabel(obj.U.miceGrid, 'Text', gPal{k}, 'FontSize', 11, 'FontColor', [0.42 0.45 0.50]);
+                        lb.Layout.Row = row; lb.Layout.Column = 3;
+                    else
                         cbtn = uibutton(obj.U.miceGrid, 'Text', [gPal{k} ' ' char(9662)], 'FontSize', 11, ...
                             'BackgroundColor', gCols(k, :), 'FontColor', textOn(gCols(k, :)), ...
                             'ButtonPushedFcn', @(s, ~) obj.colourMenu(s));
                         cbtn.UserData = lower(ug{k});
                         cbtn.Layout.Row = row; cbtn.Layout.Column = 3;   % SV, November 29, 2026: was column 2
                     end
+                    %
                 end
                 for j = 1:numel(inG{k})
                     % SV, November 29, 2026: I changed
@@ -1879,9 +2346,20 @@ classdef FCXD_Plot_SVv1 < handle
             if isfield(obj.U, 'colourPop') && ~isempty(obj.U.colourPop) && isvalid(obj.U.colourPop)
                 same = isequal(obj.U.colourPop.UserData, btn.UserData);
                 delete(obj.U.colourPop);
+                % SV, December 17, 2026: I added (the greys' list belongs to the menu it opened from)
+                if isfield(obj.U, 'greyPop') && ~isempty(obj.U.greyPop) && isvalid(obj.U.greyPop)
+                    delete(obj.U.greyPop);
+                end
+                %
                 if same, return; end
             end
             [pn, prgb] = fplot.palette();
+            % SV, December 17, 2026: I added (Sam: "in the color popup, when i hover over control grey, have another
+            % list that appears next to it with all the available grey colors". The greys are found by their colour,
+            % not by their names, so any grey he adds to the palette joins the list with no code change: a colour whose
+            % red, green and blue are within 6/255 of each other. Control Grey stands for the family in the main list)
+            [pn, prgb, greyN, greyC] = greyFamily(pn, prgb);
+            %
             n = numel(pn); rowH = 20; w = 150; h = n * (rowH + 1) + 6;
             bp = getpixelposition(btn, true);
             y = bp(2) - h;                               % under the button if it fits, else above it
@@ -1893,12 +2371,54 @@ classdef FCXD_Plot_SVv1 < handle
             cur = strtrim(erase(btn.Text, char(9662)));
             for k = 1:n
                 wt = 'normal';
-                if strcmp(pn{k}, cur), wt = 'bold'; end
+                if strcmp(pn{k}, cur) || (strcmp(pn{k}, 'Control Grey') && any(strcmp(greyN, cur))), wt = 'bold'; end
+                % SV, December 17, 2026: I changed (the greys' row opens the list beside it on hover, and on click as
+                % well, since a hover alone is easy to miss and R2020b sends no hover to a uibutton: the row is a small
+                % panel with a label on it, which does have a mouse-entered callback)
+                % uibutton(gl, 'Text', pn{k}, ...);
+                if strcmp(pn{k}, 'Control Grey') && ~isempty(greyN)
+                    % SV, December 17, 2026: I changed this row from a uipanel with a uilabel on it to a uibutton like
+                    % every other row. R2020b's uilabel has no ButtonDownFcn ("Unrecognized property 'ButtonDownFcn'
+                    % for class matlab.ui.control.Label", caught by check_plot_tab), and a label covering a panel
+                    % swallows the panel's clicks anyway. A button opens the list on click everywhere, and the hover
+                    % below is tried on top of that for the MATLAB releases that have it.
+                    row = uibutton(gl, 'Text', ['Greys  ' char(9654)], 'BackgroundColor', prgb(k, :), ...
+                        'FontColor', textOn(prgb(k, :)), 'FontWeight', wt, 'HorizontalAlignment', 'left', ...
+                        'FontSize', 11, 'Tooltip', ['The greys, dark to light: ' strjoin(greyN, ', ')]);
+                    row.UserData = struct('names', {greyN}, 'rgb', greyC, 'target', btn.UserData);
+                    row.ButtonPushedFcn = @(s, ~) obj.greyMenu(s);
+                    try
+                        row.MouseEnteredFcn = @(s, ~) obj.greyMenu(s);   % R2023a and later; R2020b has no such event
+                    catch
+                    end
+                    continue;
+                end
+                %
                 uibutton(gl, 'Text', pn{k}, 'BackgroundColor', prgb(k, :), 'FontColor', textOn(prgb(k, :)), ...
                     'FontWeight', wt, 'HorizontalAlignment', 'left', 'FontSize', 11, ...
                     'ButtonPushedFcn', @(~, ~) obj.pickColour(btn.UserData, pn{k}));   % SV, 2026-11-20: was setGroupColour
             end
             obj.U.colourPop = p;
+        end
+
+        % SV, December 17, 2026: I added (the greys' own list, beside the "Greys" row of the colour menu)
+        function greyMenu(obj, row)
+            if isfield(obj.U, 'greyPop') && ~isempty(obj.U.greyPop) && isvalid(obj.U.greyPop), delete(obj.U.greyPop); end
+            u = row.UserData;
+            n = numel(u.names); rowH = 20; w = 150; h = n * (rowH + 1) + 6;
+            rp = getpixelposition(row, true);
+            x = rp(1) + rp(3) + 2;
+            if x + w > obj.Fig.Position(3) - 4, x = max(4, rp(1) - w - 2); end   % off the right edge: open to the left
+            y = min(max(4, rp(2) + rp(4) - h), obj.Fig.Position(4) - h - 4);
+            p = uipanel(obj.Fig, 'Position', [x, y, w, h], 'BackgroundColor', [1 1 1]);
+            gl = uigridlayout(p, [n 1], 'Padding', [3 3 3 3], 'RowSpacing', 1);
+            gl.RowHeight = repmat({rowH}, 1, n);
+            for k = 1:n
+                uibutton(gl, 'Text', u.names{k}, 'BackgroundColor', u.rgb(k, :), 'FontColor', textOn(u.rgb(k, :)), ...
+                    'HorizontalAlignment', 'left', 'FontSize', 11, ...
+                    'ButtonPushedFcn', @(~, ~) obj.pickColour(u.target, u.names{k}));
+            end
+            obj.U.greyPop = p;
         end
 
         function styleIconButton(obj)
@@ -2251,8 +2771,14 @@ classdef FCXD_Plot_SVv1 < handle
             % k = strjoin({obj.Sel.id, obj.Sel.day, strjoin(days, ','), obj.Sel.zone, obj.Sel.bins, strjoin(mice, ',')}, '|');
             % to this (+ what the two Hab boxes do for these days):
             [silent, band] = obj.habEffective(days);
+            % SV, December 16, 2026: I changed
+            % k = strjoin({obj.Sel.id, obj.Sel.day, strjoin(days, ','), obj.Sel.zone, obj.Sel.bins, strjoin(mice, ','), ...
+            %     sprintf('silent%d band%d', silent, band)}, '|');
+            % to this (+ the two axis picks, so changing one calculates again instead of showing the old plot):
             k = strjoin({obj.Sel.id, obj.Sel.day, strjoin(days, ','), obj.Sel.zone, obj.Sel.bins, strjoin(mice, ','), ...
-                sprintf('silent%d band%d', silent, band)}, '|');
+                sprintf('silent%d band%d norm%d bins%s', silent, band, logical(obj.Sel.normHab), ...
+                sprintf('%d', logical(obj.Sel.binPick))), ...
+                obj.Sel.xAxis, obj.Sel.yAxis}, '|');   % SV, December 17, 2026: + norm, it changes the numbers
             %
         end
 
@@ -2388,14 +2914,26 @@ classdef FCXD_Plot_SVv1 < handle
             % SV, December 5, 2026: I changed
             % hg.RowHeight = {'1x', 24, 132, 28 * ~isempty(up), '1x'};
             % to this (the box fits the template's lines, 6 since the TMS folder line):
+            % SV, December 9, 2026: I changed
+            % L = FCXD_Plot_SVv1.folderTemplate();
+            % hg.RowHeight = {'1x', 24, 17 * (numel(L) + 2) + 13, 28 * ~isempty(up), '1x'};
+            % to this (FCXD_Plot_SVv1.5.0: + "For example" and an experiment with free day tags, Sam's mock-up B):
             L = FCXD_Plot_SVv1.folderTemplate();
-            hg.RowHeight = {'1x', 24, 17 * (numel(L) + 2) + 13, 28 * ~isempty(up), '1x'};
+            X = FCXD_Plot_SVv1.folderExample();
+            nRow = numel(L) + 3 + numel(X);
+            hg.RowHeight = {'1x', 24, 17 * nRow + 13, 28 * ~isempty(up), '1x'};
+            %
             %
             hg.ColumnWidth = {'1x', 460, '1x'};
             h = uilabel(hg, 'Text', msg, 'FontSize', 14, 'FontColor', muted, 'HorizontalAlignment', 'center');
             h.Layout.Row = 2; h.Layout.Column = [1 3];
-            bx = uigridlayout(hg, [numel(L) + 2, 1], 'Padding', [10 6 10 6], 'RowSpacing', 0);
-            bx.RowHeight = repmat({17}, 1, numel(L) + 2);
+            % SV, December 9, 2026: I changed
+            % bx = uigridlayout(hg, [numel(L) + 2, 1], 'Padding', [10 6 10 6], 'RowSpacing', 0);
+            % bx.RowHeight = repmat({17}, 1, numel(L) + 2);
+            % to this (the example's rows too):
+            bx = uigridlayout(hg, [nRow, 1], 'Padding', [10 6 10 6], 'RowSpacing', 0);
+            bx.RowHeight = repmat({17}, 1, nRow);
+            %
             bx.BackgroundColor = [0.965 0.965 0.965];
             bx.Layout.Row = 3; bx.Layout.Column = 2;
             uilabel(bx, 'Text', 'Folder template', 'FontSize', 10, 'FontWeight', 'bold', 'FontColor', muted);
@@ -2411,6 +2949,15 @@ classdef FCXD_Plot_SVv1 < handle
             % to this (the TMS day and the DeepLabCut files are added by hand):
             uilabel(bx, 'Text', 'FCXD makes the Day and session folders. You add the TMS day and any DLC files.', ...
                 'FontSize', 10, 'FontColor', muted);
+            %
+            % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0: the example under the template, in blue as in the
+            % mock-up)
+            uilabel(bx, 'Text', 'For example, two days with your own day tags', 'FontSize', 10, 'FontWeight', 'bold', ...
+                'FontColor', muted);
+            for k = 1:numel(X)
+                uilabel(bx, 'Text', X(k).text, 'FontName', 'Consolas', 'FontSize', 11, ...
+                    'FontColor', [0.094 0.373 0.647], 'Tooltip', X(k).tip);
+            end
             %
             if ~isempty(up)
                 [~, nm, ex] = fileparts(up);
@@ -2511,6 +3058,7 @@ classdef FCXD_Plot_SVv1 < handle
             k = find(arrayfun(@(n) isequal(n.NodeData, obj.Sel.id), nodes), 1);
             if ~isempty(k), obj.U.tree.SelectedNodes = nodes(k); end
             pick(obj.U.bins, obj.Sel.bins);
+            obj.syncBinPick();   % SV, December 17, 2026: I added
             pick(obj.U.zone, obj.Sel.zone);
             obj.U.showMice.Value = logical(obj.Sel.showMice);
             obj.U.numbersBtn.Value = logical(obj.Sel.showTable);
@@ -2527,6 +3075,7 @@ classdef FCXD_Plot_SVv1 < handle
             obj.syncHabBoxes();
             if isfield(obj.U, 'yMax'), obj.syncYMax(); end
             %
+            obj.syncAxisMenus();     % SV, December 16, 2026: I added (Avoidance vs reward's Compare, X and Y menus)
             L = fplot.metric_list();
             it = L(strcmp({L.id}, obj.Sel.id));
             avail = {};
@@ -2607,6 +3156,15 @@ classdef FCXD_Plot_SVv1 < handle
                 return;
             end
             %
+            % SV, December 16, 2026: I added (Avoidance vs reward: its table is the two axes per mouse and day,
+            % key type 4, tableFor)
+            if isfield(vw, 'XY') && ~isempty(vw.XY)
+                obj.TableKeys = [1 1 4];
+                obj.U.tableWhich.Items = {sprintf('%s and %s (per day)', vw.XY.yName, vw.XY.xName)};
+                obj.U.tableWhich.Value = obj.U.tableWhich.Items{1};
+                return;
+            end
+            %
             for z = 1:numel(vw.zones)
                 for p = 1:numel(vw.periods)
                     keys(end + 1, :) = [z p 1]; %#ok<AGROW>
@@ -2661,7 +3219,15 @@ classdef FCXD_Plot_SVv1 < handle
             % SV, December 5, 2026: I changed
             % if key(3) == 1
             % to this (+ key type 3, a paired item's two numbers per mouse and day, below):
-            if key(3) == 3
+            if key(3) == 4
+                % SV, December 16, 2026: I added (Avoidance vs reward: the two axes per mouse and day)
+                T = []; cols = {};
+                for d = 1:numel(vw.days)
+                    T = [T, vw.XY.y(:, d), vw.XY.x(:, d)]; %#ok<AGROW>
+                    cols = [cols, strcat(vw.short{d}, {' '}, {vw.XY.yName, vw.XY.xName})]; %#ok<AGROW>
+                end
+                what = 'mean over each day''s tones and ITIs';
+            elseif key(3) == 3
                 T = []; cols = {};
                 for d = 1:numel(vw.days)
                     T = [T, pan.pair.a(:, d), pan.pair.b(:, d)]; %#ok<AGROW>
@@ -2698,7 +3264,11 @@ classdef FCXD_Plot_SVv1 < handle
             obj.U.table.ColumnName = [{'Mouse'}, cols];
             w = 54;
             if numel(obj.V.days) > 1, w = 84; end        % full day names in the headers (TrainD1 1-3)
-            if obj.TableKeys(obj.whichTable(), 3) == 3, w = 118; end   % SV, December 5, 2026: I added (TrainD1 Platform)
+            % SV, December 16, 2026: I changed
+            % if obj.TableKeys(obj.whichTable(), 3) == 3, w = 118; end   % SV, December 5, 2026: I added (TrainD1 Platform)
+            % to this (+ Avoidance vs reward, whose headers are as long):
+            if ismember(obj.TableKeys(obj.whichTable(), 3), [3 4]), w = 118; end
+            %
             obj.U.table.ColumnWidth = [{110}, repmat({w}, 1, numel(cols))];
             obj.U.tableTitle.Text = title;
         end
@@ -2737,13 +3307,28 @@ classdef FCXD_Plot_SVv1 < handle
         end
 
         function relabel(obj)
-            if ~isvalid(obj) || isempty(obj.H) || ~isstruct(obj.H) || ~all(isgraphics(obj.H.ax(:))), return; end
+            % SV, December 10, 2026: I changed
+            % if ~isvalid(obj) || isempty(obj.H) || ~isstruct(obj.H) || ~all(isgraphics(obj.H.ax(:))), return; end
+            % to this (a paired page has bars only, and they have labels to place too; day_labels skips what is gone):
+            if ~isvalid(obj) || isempty(obj.H) || ~isstruct(obj.H), return; end
+            % SV, December 16, 2026: I changed
+            % axs = [obj.H.ax(:); obj.H.bars(:)];
+            % to this (+ the preference index beside a paired row, whose group names and day sit the same way)
+            axs = [obj.H.ax(:); obj.H.bars(:)];
+            if isfield(obj.H, 'index'), axs = [axs; obj.H.index(:)]; end
+            %
+            if ~any(isgraphics(axs)), return; end
+            %
             % SV, December 2, 2026: I added (the half-second relabel timer could fire while the window was being
             % closed and print "Invalid superclass name" from drawnow: 40 times in the 1.1.0 release checks, which
             % close windows right after drawing. A window going away needs no labels)
             if isempty(obj.Fig) || ~isvalid(obj.Fig) || strcmp(obj.Fig.BeingDeleted, 'on'), return; end
             %
-            fplot.day_labels(obj.H.ax);
+            % SV, December 10, 2026: I changed
+            % fplot.day_labels(obj.H.ax);
+            % to this (+ the paired bars):
+            fplot.day_labels(axs);
+            %
         end
 
         % SV, December 2, 2026: I changed
@@ -2777,6 +3362,25 @@ end
 s.values = values;
 end
 
+% SV, December 17, 2026: I added (Sam's pick B: a row that looks like the segmented pickers but whose buttons toggle
+% on their own, so several bins can be on at once. uibuttongroup would allow only one, so these are plain toggle
+% buttons on a panel, and the callback carries which one changed)
+function s = multiToggle(parent, texts, w, cb)
+% SV, December 17, 2026: I changed uitogglebutton to a state uibutton here. **R2020b's ToggleButton has no
+% ValueChangedFcn**, so the Plot tab would not open at all on the rig's MATLAB ("Unrecognized property
+% ValueChangedFcn for class ToggleButton", found by the core thread's T31 against this source). A toggle button only
+% answers its uibuttongroup's SelectionChangedFcn, which allows one pressed button, and Sam asked for several bins at
+% once. uibutton(..., 'state') is the control that both toggles and reports its own change in R2020b, and the Show
+% numbers button has used it since November.
+s.panel = uipanel(parent, 'BorderType', 'none');
+s.buttons = gobjects(1, numel(texts));
+for k = 1:numel(texts)
+    s.buttons(k) = uibutton(s.panel, 'state', 'Text', texts{k}, 'Position', [1 + (k - 1) * w, 2, w, 26], ...
+        'Value', k == 1, 'ValueChangedFcn', @(src, ~) cb(k, src.Value));
+end
+s.texts = texts;
+end
+
 function pick(s, value)
 k = find(strcmp(s.values, value), 1);
 if ~isempty(k) && s.group.SelectedObject ~= s.buttons(k), s.group.SelectedObject = s.buttons(k); end
@@ -2785,6 +3389,27 @@ end
 function c = textOn(bg)
 % black text on light colours, white on dark ones
 if 0.299 * bg(1) + 0.587 * bg(2) + 0.114 * bg(3) > 0.55, c = [0 0 0]; else, c = [1 1 1]; end
+end
+
+% SV, December 17, 2026: I added (Sam: "when i hover over control grey, have another list that appears next to it with
+% all the available grey colors". A grey is a colour whose red, green and blue are within 6/255 of each other, so the
+% list is found from the palette itself and any grey he adds later joins it. Control Grey stays in the main list and
+% stands for the family, dark to light; it is also the one a control group gets by default)
+function [names, rgb, greyNames, greyRgb] = greyFamily(names, rgb)
+% SV, December 17, 2026: isGrey is transposed to a ROW on purpose. max(rgb, [], 2) gives a column, strcmp(names, ...)
+% gives a row, and "column | row" expands into a square logical that indexes past the end of the list ("the logical
+% indices contain a true value outside of the array bounds", which is how this first ran).
+isGrey = ((max(rgb, [], 2) - min(rgb, [], 2)) <= 6 / 255)';
+[~, ord] = sort(mean(rgb(isGrey, :), 2));                    % dark to light
+ord = ord(:)';                                               % a row, so the names stay a 1 x n cell
+greyNames = names(isGrey); greyNames = greyNames(ord);
+greyRgb = rgb(isGrey, :); greyRgb = greyRgb(ord, :);
+if numel(greyNames) < 2, greyNames = {}; greyRgb = zeros(0, 3); return; end
+keep = ~isGrey | strcmp(names, 'Control Grey');              % one row for the whole family
+if ~any(strcmp(names, 'Control Grey'))                       % no Control Grey in this palette: the darkest grey leads
+    keep = ~isGrey | strcmp(names, greyNames{1});
+end
+names = names(keep); rgb = rgb(keep, :);
 end
 
 % SV, November 29, 2026: I added
@@ -2864,6 +3489,7 @@ function s = binText(b)
 switch b
     case 'each',  s = 'each-tone';
     case 'three', s = '3-tone';
+    case 'session', s = 'whole-session';       % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, Session bins)
     otherwise,    s = 'all-tone';
 end
 end

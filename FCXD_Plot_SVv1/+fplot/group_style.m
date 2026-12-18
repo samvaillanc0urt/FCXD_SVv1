@@ -7,8 +7,8 @@ function [names, colours, rank, palName, isCtrl] = group_style(groups, chosen)
 % Sam, 2026-11-20: "in future experiments there will be a control group and one or more experimental groups.
 % Usually Sham and TMS."; then "from my color palette in graphics, let me chose the color for each experimental
 % group" (picked: a colour menu on each group, option A).
-%   control (sham, control, ctrl, con; or '' = no group in the IDs): Control Grey [89 89 89] (pma_extractor_SVv12),
-%   no menu
+%   control (sham, control, ctrl, con; or '' = no group in the IDs): Sam's pick for that name, else Control Grey
+%   (the palette's #606060; until 1.5.3 a fixed [89 89 89] from pma_extractor_SVv12 with no menu)
 %   experimental: TMS first, then the others by name. Colour = Sam's pick for that group name (chosen, kept for every
 %   experiment), else UCLA Blue (pma_extractor's TMS), Cajal Brown, TMS Blue, Coil Brown in turn (fplot.palette)
 %
@@ -34,8 +34,23 @@ n = numel(g);
 names = cell(1, n); colours = zeros(n, 3); rank = zeros(1, n); palName = cell(1, n);
 for k = 1:n
     if isCtrl(k)
-        colours(k, :) = [89 89 89] / 255;
-        palName{k} = 'Control Grey';
+        % SV, December 17, 2026: I changed
+        % colours(k, :) = [89 89 89] / 255;
+        % palName{k} = 'Control Grey';
+        % to this (Sam, in the Rm C thread: "also let me always chose the color of sham on all my behavior and
+        % photometry plots, though default it to control grey. eventually i will have multiple control groups". So a
+        % control group takes his pick for its own name, the same as an experimental group, and with no pick it is the
+        % palette's Control Grey. That is #606060; the [89 89 89] here before was pma_extractor_SVv12's grey, a shade
+        % off the palette's own. Every view gets its colours from this function, Photometry included)
+        pick = 'Control Grey';
+        if ~isempty(chosen) && isKey(chosen, g{k}) && any(strcmp(pn, chosen(g{k}))), pick = chosen(g{k}); end
+        palName{k} = pick;
+        if any(strcmp(pn, pick))
+            colours(k, :) = prgb(strcmp(pn, pick), :);
+        else                                     % a palette copy without Control Grey: its value, as a number
+            colours(k, :) = [96 96 96] / 255;
+        end
+        %
     else
         j = find(strcmp(ex, g{k}), 1);
         rank(k) = j;

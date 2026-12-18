@@ -9,6 +9,8 @@ function ev = events(S, id, prm)
 %        trimEventsToWindow does), .tones (tone numbers, e.g. 1:9), .when ('whole_session', 'whole_tone',
 %        'inter_tone_interval', 'pre_tone_baseline', 'tone_pre_shock', 'shock'; events that aren't tones only),
 %        .minBout (s, entries and exits only; default 5)
+%        .shock (Tone onset only, 2026-12-16: 'all' (default), 'shocked', 'avoided' = the tones with that Shocks
+%        avoided verdict)
 %   ev   {1 x r} E x 2 video frames per side, in the order of fphot.event_list's rows (column 1 is the event, as
 %        getBehaviorEvents returns them)
 %
@@ -20,6 +22,9 @@ function ev = events(S, id, prm)
 %   - shocked vs avoided: the Plot tab's Shocks avoided verdict for that tone (fplot.metric 'shocks_avoided', the Run
 %     tab's rule on the rig's own shock times), so both views count the same tones. The pipeline's was "off the
 %     platform anywhere 28 to 30 s after the tone's start". Tones with no verdict are left out
+%     SV, December 8, 2026: I added. Sam's shock review (core 1.7.8) comes through fplot.metric: a shock he called
+%     avoided or shocked in the video goes on that side
+%
 %   - reward given and pokes: FCXD's reward log (fplot.read_session), the pipeline needed a Reward csv
 %   - freezing onsets and ends: the live tracker's freezing (fplot.read_session S.frz), as runs of frames
 %   - the When filter (epochs) and the Tones filter: getPlatformEpochWindows and subsetTones
@@ -41,6 +46,16 @@ switch id
     case 'tone_platform'
         vec = perFrame(S, zoneCol(S, 'platform'), N);
         t = tonesOnly(cue, prm, N, fps);
+        % SV, December 16, 2026: I added (Sam: "for tone onset, i also want to be able to separate tones where the
+        % animal eventually gets shocked from tones where animals successfully avoid the shock"; his pick A, the Shock
+        % menu = his pipeline's shock-outcome filter. The verdict is Shocked vs avoided's, so both events agree)
+        if isfield(prm, 'shock') && ~isempty(prm.shock) && ~strcmp(prm.shock, 'all')
+            v = toneVerdicts(S, cue);
+            want = 0;
+            if strcmp(prm.shock, 'avoided'), want = 100; end
+            t = t(ismember(t(:, 1), cue(v == want, 1)), :);
+        end
+        %
         onP = vec(round(t(:, 1))) ~= 0;
         ev = {t(onP, :), t(~onP, :)};
 
@@ -113,6 +128,18 @@ end
 end
 
 % -------------------------------------------------------------------------
+% SV, December 16, 2026: I added (the Tone onset Shock menu)
+function v = toneVerdicts(S, cue)
+% each tone's Shocks avoided verdict, as the tone_shock case: 0 shocked, 100 avoided, NaN none (Hab, untracked)
+W = fplot.windows(S);
+W = W(strcmp({W.kind}, 'tone'));
+v = NaN(size(cue, 1), 1);
+for k = 1:numel(W)
+    v(W(k).tone) = fplot.metric('shocks_avoided', S, W(k).f0, W(k).f1);
+end
+end
+%
+
 function t = tonesOnly(cue, prm, N, fps)
 nums = prm.tones(prm.tones >= 1 & prm.tones <= size(cue, 1));
 t = [cue(nums, 1), cue(nums, 1)];

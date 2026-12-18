@@ -370,6 +370,20 @@ if startedHardware
     % beam logged in between; a row with zeros on the right = the session ended during that shock)
     session_info.reward_hold = rewHold;
     %
+    % SV, December 9, 2026: I added
+    % (v1.7.8, free Day tags and the ID-folder switch, Sam 2026-12-09. The Plot add-on asked for the ID's parts in
+    % the file, so it never has to guess the mouse, group and Day from folder names, which other users' folders
+    % won't follow. id_parts.day is the Day as typed (OFT, TrainD1, ...); isFree = not an FCXD day name;
+    % idFolders = false when the ID-folder rule was off for this session, then only the ID itself is known.)
+    try
+        idf = true; if isfield(P, 'idFolders'), idf = logical(P.idFolders); end
+        Ip = fcxd_parse_id(P.exp_ID, struct('idFolders', idf));
+        session_info.id_parts = struct('exp_ID', P.exp_ID, 'subject', Ip.subject, 'group', Ip.group, ...
+            'day', Ip.day, 'initials', Ip.initials, 'date', Ip.date, 'isTest', Ip.isTest, ...
+            'isFree', Ip.isFree, 'idFolders', idf);
+    catch
+    end
+    %
     session_info.error          = R.errorMessage;
     session_info.warnings       = R.warnings;
     session_info.iti_s          = itis;

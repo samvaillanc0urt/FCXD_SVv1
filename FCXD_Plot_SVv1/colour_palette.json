@@ -154,6 +154,17 @@
     "source": "Sam's swatch, converted from the screenshot's colour profile (Display P3) to sRGB = #924474. Same as the PT traces in the Cell 2026 photometry figure"
   },
   {
+    "name": "Ink Grey",
+    "hex": "#231F20",
+    "rgb": [
+      35,
+      31,
+      32
+    ],
+    "status": "lab figure",
+    "source": "Added 2026-12-17 (Sam: use every grey found in the lab's figures). The text and line black in every lab Illustrator original (Cell 2026 Fig. 1, photometry and targeting figures, Interneuron figure); Illustrator's default black. The graphics scripts call it INK"
+  },
+  {
     "name": "Control Grey",
     "hex": "#606060",
     "rgb": [
@@ -163,5 +174,27 @@
     ],
     "status": "exact",
     "source": "Sam's swatch (a neutral grey, so the colour profile doesn't change it). Was #808080 (the Cell figure's sham grey) until 2026-09-30"
+  },
+  {
+    "name": "Sham Grey",
+    "hex": "#808080",
+    "rgb": [
+      128,
+      128,
+      128
+    ],
+    "status": "lab figure",
+    "source": "Added 2026-12-17. The Sham mean traces and Sham data points in the Cell 2026 photometry figure (photometry_rev.ai, 81 uses); Control Grey until 2026-09-30; SHAM in make_predicted_traces.py. Sam kept this one over #929497 (the SEM band around the Sham traces), too close to tell apart"
+  },
+  {
+    "name": "Section Grey",
+    "hex": "#BBBDBF",
+    "rgb": [
+      187,
+      189,
+      191
+    ],
+    "status": "lab figure",
+    "source": "Added 2026-12-17. The brain-section outlines in the schematics of the Cell 2026 photometry figure and the Interneuron figure; also used in Cell 2026 Fig. 1"
   }
 ]

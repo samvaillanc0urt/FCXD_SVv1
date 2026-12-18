@@ -43,7 +43,15 @@ for i = 1:numel(top)
     % SV, December 5, 2026: I changed
     % if ~startsWith(lower(nm), 'tms') || ~isempty(regexpi(nm, pmaDay, 'once')), continue; end
     % to this (anywhere in the name: PVFP_TmsSham_SV_Aug25_photometry):
-    if isempty(regexpi(nm, 'tms', 'once')) || ~isempty(regexpi(nm, pmaDay, 'once')), continue; end
+    % SV, December 9, 2026: I changed
+    % if isempty(regexpi(nm, 'tms', 'once')) || ~isempty(regexpi(nm, pmaDay, 'once')), continue; end
+    % to this (FCXD_Plot_SVv1.5.0, free day tags: a tms_EZM Day folder has TMS in its name but is a PMA day, so any
+    % Day folder fplot.load_experiment reads is left out, fplot.day_folder; listed only for names with TMS in them):
+    if isempty(regexpi(nm, 'tms', 'once')) || ~isempty(regexpi(nm, pmaDay, 'once')) || ...
+            ~isempty(fplot.day_folder(root, nm))
+        continue;
+    end
+    %
     %
     folder = fullfile(root, nm);
     B = fphot.find_blocks(folder);
@@ -70,6 +78,26 @@ for i = 1:numel(top)
     [B.label] = deal(''); [B.order] = deal(0);
     % SV, December 5, 2026: I added (the condition and session from Tms1 / Sham10 names, per block)
     [tagCond, tagNum] = nameTags(B, folder);
+    %
+    % SV, December 7, 2026: I added (two recordings of one mouse in one session folder, as SDIG_04's Tms10 on
+    % 2026-12-07: a 1.5 min false start, then the 14 min session. Both said Session 10, so the time-order rule
+    % made them Session 2 and 3. The longest is the session, the other is left out and named in Notes)
+    drop = false(1, numel(B)); seen = false(1, numel(B));
+    for k = 1:numel(B)
+        if seen(k) || ~isfinite(tagNum(k)), continue; end
+        same = find(strcmp({B.mouse}, B(k).mouse) & tagNum == tagNum(k) & strcmp(tagCond, tagCond{k}));
+        seen(same) = true;
+        if numel(same) < 2, continue; end
+        len = [B(same).minutes];
+        len(~isfinite(len)) = -Inf;
+        [~, best] = max(len);
+        for q = same(setdiff(1:numel(same), best))
+            drop(q) = true;
+            notes{end + 1, 1} = sprintf(['TMS %s: %s has %d recordings for Session %d, the longest kept, %s ' ...
+                '(%.1f min) left out'], nm, B(q).mouse, numel(same), tagNum(q), B(q).name, B(q).minutes); %#ok<AGROW>
+        end
+    end
+    B = B(~drop); tagCond = tagCond(~drop); tagNum = tagNum(~drop);
     %
     mice = unique({B.mouse});
     cond = repmat({''}, 1, numel(mice));                % SV, December 5, 2026: I added

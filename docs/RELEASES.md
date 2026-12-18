@@ -3,41 +3,41 @@
 The installers are attached to this repo's GitHub Releases. Each one below is the release note written when it was
 released (never edited afterwards). Older versions are kept with the lab.
 
-## FCXD_SVv1 1.7.6 (2026-12-07)
+## FCXD_SVv1 1.7.9 (2026-12-17)
 
 ```
-version:   1.7.6 (2026-12-07)
-released:  2026-12-07 15:55
-selftest:  652 checks R2020b full run (run_v176c_20261207_151617), 650 pass. The 2 failures were T36 counting timers left by earlier groups, fixed in the test. T36 23/23 with leftover timers planted, T35+T36 38/38
+version:   1.7.9 (2026-12-17)
+released:  2026-12-17 15:48
+selftest:  827/827 R2020b in three parts, same app code: T1-T30 550/550 (v179_full), T31 8/8 (v179_t31), T32-T52 269/269 (v179_tail), D:\FCXD_App_Development\FCXD_SVv1_selftest
 installed_check: pass R2020b, R2026a
-sha256:    7799d85f51fcf921bc43e99b3fad6a5d308dfb6c0fbfa241c5be9b2cedad1bf4
-bytes:     81789731
+sha256:    284b3c7adac08b90797178e8c9ed0c318240308fa7ac883895ae2b78786a882e
+bytes:     81880754
 new:
-  - Plot-only start. APPS > FCXD_Plot_SVv1 (FCXD_SVv1.openPlot) opens FCXD on the Plot tab without starting the rig (no Arduinos, speaker, camera, disk test, or video jobs). Design or Run asks "Start the rig?"
-  - The MATLAB window is minimized while FCXD runs (R2020b to R2024b) and comes back on close
-  - The empty box photo follows the Experiment ID until a session uses it (the morning HabD2/HabD3 mix-up on the 5th Flr rig)
-  - Session panel with the Experiment ID on top, then Record to and Copy to Box, a folder graphic (template and this session, D2) with a "?". The whole path shows on hover for every path
-  - Run log is never cleared at Launch, newest on top, 1,000 lines in the box, every line in %LOCALAPPDATA%\FCXD_SVv1\logs, and a Full log button
-  - Re-track panel 200 px
-  - From v1.7.5 (never released) re-tracks play in the Run tab (Show in Run tab, on by default), Max mode about 2.2x live, Whole track ticked by default
+  - Camera Reconnect keeps looking for the camera for up to 10 s, and says "no camera found" instead of "package missing"
+  - The Camera light turns red when no live picture comes in for 2 s, and green again when it returns
+  - The ID folders checkbox sits to the right of the Experiment ID hint
+  - The QuickTrack "too small for Min size" label holds still in the top-left corner, shown only after 1 s with no mouse tracked
+  - Test runs (test1_<ID>) stay out of the activity-maps PDF
 
 This folder is never edited. A fix = a new version number.
 The rig syncs from here: Materials & Methods\PMA Software\FCXD Pipeline (FCXD development on some PCs)\FCXD_SVv1\dev\sync_installed\sync_to_installed.ps1
 ```
 
-## FCXD_Plot_SVv1 1.3.2 (2026-12-07)
+## FCXD_Plot_SVv1 1.5.4 (2026-12-17)
 
 ```
-version:   1.3.2 (2026-12-07)
-released:  2026-12-07 13:51
-checks:    383/383 R2020b (release_1.3.2_2020b.log, check_tms_view 44/44) + check_phot_conflict 8/8; after the red status line check_tms_view + check_shell 49/49; checkcode 0
-installed_check: R2020b: 7/7 beside core v1.7.4 and v1.7.5, in-core Photometry 4/4 each (release_132)
-sha256:    ee4ec27d242c489761cf2c875d0ce9cb4d436431c5ff4c6aeac9343e3fe9474a
-bytes:     3642450
+version:   1.5.4 (2026-12-17)
+released:  2026-12-17 16:25
+checks:    full suite R2020b 496/496 in 18 checks, 0 errors (release_154_20261217.log); checkcode 0; the suite ran on this tree before the version line was set to its release form, nothing else changed
+installed_check: pass R2020b 7/7 and R2026a 7/7, beside core v1.7.8
+sha256:    739a4e3d6e12ee595084ae4df5d0785dc71c0a2c115cb2540cbd0b0f70c65ecc
+bytes:     3723524
 new:
-  - One group per mouse in every view: its TMS day group (Tms / Sham folders or the TMS ticks), else its first conflict day naming one; habituation days split by group too
-  - A Day folder naming another group is a mismatch: red bold status line, each one in Notes, plotted in the TMS-day group
-  - Groups follow new TMS ticks, another TMS day, or Check again at once (Calculate lights)
+  - Preference: the Bins cell on Platform vs reward and Tone vs ITI picks WHICH tones go into every number, buttons 1-3 / 4-6 / 7-9 that toggle, several at once, default 1-3 (the published comparison's tones); it used to change nothing there
+  - Preference: each tab keeps its own bins, and both of a tab's plots use them; bins stop at tone 9, and with every bin on nothing is filtered
+  - Preference: Place preference and Tone preference are renamed "... timecourse", and their Bins cell is cut to Each tone and 3 tones (3 tones default), the rest greyed
+  - Fixed: the top toolbar, where moving Show each mouse into the Days panel in 1.5.3 had slid every later control one column left, so Avoidance vs reward's Compare, X and Y menus landed on Show numbers
+  - Fixed: a toggle button with a ValueChangedFcn, which R2020b does not have and which stopped the Plot tab opening there (never in a released version; check_plot_tab now fails on it)
 
 This folder is never edited. A fix = a new version number.
 Install: double-click FCXD_Plot_SVv1.mlappinstall (MATLAB R2020b or later). FCXD_SVv1 v1.7.0+ then shows a Plot tab.

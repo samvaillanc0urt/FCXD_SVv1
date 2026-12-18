@@ -33,6 +33,14 @@ function v = metric(id, S, f0, f1, zone)
 % See also fplot.metric_list (names and units for the menu).
 
 if nargin < 5, zone = ''; end
+% SV, December 8, 2026: I added (core 1.7.8's shock review, Sam: "i need to be able to have accurate shocks avoided
+% counts". Where he called the window's shock avoided or shocked from its video, his call wins, even when the track
+% has nothing there. Shocks he didn't change keep the verdict worked out below)
+if strcmpi(id, 'shocks_avoided')
+    v = reviewedShock(S, f0, f1);
+    if ~isnan(v), return; end
+end
+%
 sel = S.frame >= f0 & S.frame <= f1;
 idx = find(sel);
 if isempty(idx)
@@ -94,7 +102,11 @@ switch lower(id)
     % ignored, both are in the number)
     case 'reward_pref'
         v = fplot.metric('zone_time', S, f0, f1, 'reward') - fplot.metric('zone_time', S, f0, f1, 'platform');
-    case {'reward_tone_iti', 'platform_vs_reward', 'reward_tone_vs_iti', 'platform_tone_vs_iti', 'platform_tone_iti'}
+    % SV, December 16, 2026: I changed (+ the two items of 2026-12-16 that are made of other behaviors: Avoidance vs
+    % reward, two measures on two axes, and Tone vs ITI, both zones, two paired pages in one. Neither is one number)
+    % case {'reward_tone_iti', 'platform_vs_reward', 'reward_tone_vs_iti', 'platform_tone_vs_iti', 'platform_tone_iti'}
+    case {'reward_tone_iti', 'platform_vs_reward', 'reward_tone_vs_iti', 'platform_tone_vs_iti', ...
+            'platform_tone_iti', 'avoid_vs_reward', 'zone_tone_vs_iti'}
         % reward_tone_iti needs a tone AND the ITI after it, not one window: fplot.per_tone works it out. The two paired
         % items are two numbers each, not one (fplot.view_data pair); per_tone gives their difference for the tables
         v = NaN;
@@ -129,9 +141,16 @@ switch lower(id)
         end
         %
         sh = S.shocks;
-        if isempty(sh)                                  % Retr: pretend shock = the tone's last 2 s
+        % SV, December 9, 2026: I changed
+        % if isempty(sh)                                  % Retr: pretend shock = the tone's last 2 s
+        % to this (FCXD_Plot_SVv1.5.0: not on a free day tag such as OFT, as in core 1.7.8; fplot.read_session):
+        if isempty(sh) && ~(isfield(S, 'noPretend') && S.noPretend)
+        %
             sh = [S.tones(:, 2) - round(2 * fps) + 1, S.tones(:, 2)];
         end
+        % SV, December 9, 2026: I added (a free day with no shocks has nothing to avoid; sh(:, 1) of a 0 x 0 errors)
+        if isempty(sh), v = NaN; return; end
+        %
         k = find(sh(:, 1) >= f0 & sh(:, 1) <= f1, 1);
         if isempty(p) || isempty(k), v = NaN; return; end
         on = sh(k, 1); off = sh(k, 2);
@@ -196,6 +215,19 @@ if ~all(S.inZone(ii, p)), v = 0; return; end
 jj = S.t(ii(S.t(ii) >= on));
 if isempty(jj) || max(diff([on; jj; off])) > 0.5, v = 0; return; end
 v = 100;
+end
+%
+
+% SV, December 8, 2026: I added
+function v = reviewedShock(S, f0, f1)
+% Sam's call for the first reviewed shock starting in frames f0..f1 (fplot.read_session S.shockReview):
+% 100 avoided, 0 shocked, NaN = no review there or he left the computer's verdict
+v = NaN;
+if ~isfield(S, 'shockReview') || isempty(S.shockReview) || isempty(S.shockReview.onFrame), return; end
+R = S.shockReview;
+r = find(R.onFrame >= f0 & R.onFrame <= f1, 1);
+if isempty(r) || isempty(R.sam{r}), return; end
+v = 100 * strcmp(R.sam{r}, 'avoided');
 end
 %
 

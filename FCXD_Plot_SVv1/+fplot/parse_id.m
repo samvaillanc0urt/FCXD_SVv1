@@ -12,8 +12,17 @@ function [mouse, group, day] = parse_id(id)
 
 mouse = id; group = ''; day = '';
 p = strsplit(id, '_');
-iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Ext|Test)', 'once')), 1);
+% SV, December 9, 2026: I changed
+% iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Ext|Test)', 'once')), 1);
+% if isempty(iDay), return; end
+% to this (FCXD_Plot_SVv1.5.0, free day tags, core 1.7.8's fcxd_parse_id rule: an FCXD day anywhere wins, else the
+% tag just before the initials and the date, e.g. Mouse_01_OFT_SV_Dec9 -> OFT. Then the old first-match rule, so an
+% older name reads as it did. The old rule alone took "Habenula" in Habenula_01_TrainD1_SV_Dec9 for the day):
+iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Test|Ext)(D|Day)?\d*(s\d+)?$', 'once')), 1);
+if isempty(iDay), iDay = freeTag(p); end
+if isempty(iDay), iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Ext|Test)', 'once')), 1); end
 if isempty(iDay), return; end
+%
 day = p{iDay};
 before = p(1:iDay - 1);
 if ~isempty(before) && any(strcmpi(before{end}, {'sham', 'tms'}))
@@ -27,3 +36,18 @@ mouse = strjoin(before, '_');
 mouse = fplot.mouse_name(mouse);
 %
 end
+
+% SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, free day tags)
+function i = freeTag(p)
+% core's free-tag rule (fcxd_parse_id): at least 4 parts, the last a date (3 letters + 1-2 digits, Dec9), the one
+% before it initials (1-4 letters), and the one before that the tag (letters and digits, starting with a letter,
+% not sham or tms). The tag's place, or [] when the name doesn't end that way.
+i = [];
+n = numel(p);
+if n < 4, return; end
+isDate = ~isempty(regexp(p{n}, '^[A-Za-z]{3}\d{1,2}$', 'once'));
+isInit = ~isempty(regexp(p{n - 1}, '^[A-Za-z]{1,4}$', 'once'));
+isTag = ~isempty(regexp(p{n - 2}, '^[A-Za-z][A-Za-z0-9]*$', 'once')) && ~any(strcmpi(p{n - 2}, {'sham', 'tms'}));
+if isDate && isInit && isTag, i = n - 2; end
+end
+%

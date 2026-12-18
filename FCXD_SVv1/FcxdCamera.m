@@ -33,6 +33,8 @@ classdef FcxdCamera < handle
         LiveImage  = []    % image object in the app's Live tab
         LiveTimer  = []    % ~8 Hz: newest frame -> LiveImage while recording
         IdleLive   = false % camera running (memory mode) just to show the Live tab
+        LiveHold   = 0     % SV, December 9, 2026: I added (v1.7.8) how many holdLive holds are open; > 0 = the
+                           % live timer is stopped so a photo or snapshot can have the frames to itself
         MaxBuffered = 250  % frames kept in memory for the live view (then flushed)
         % SV, November 12, 2026: I added
         % Crisp live view (Sam: "it needs to be crisp and live", "embed the video inside our
@@ -121,6 +123,16 @@ classdef FcxdCamera < handle
         % SV, November 12, 2026: I added
         SimTarget  = []         % testing only: [x y w h] camera px painted white (ROI check, T18)
         %
+        % SV, December 10, 2026: I added
+        % (v1.7.9, Sam 2026-12-10: "when i unplug the camera, the green indicator doesnt automatically change to red",
+        % "if a live image is not coming through, it should probably be red". See liveSeen)
+        OnLive      = []        % f(what): 'live' pictures arrive, 'dead' none for LiveDeadSec, 'off' live view stopped
+        LiveDeadSec = 2
+        LiveSeenT   = uint64(0) % tic of the last picture
+        LiveMiss    = 0         % timer ticks in a row without one
+        LiveOk      = []        % [] not known yet, true, false
+        ReconnectSec = 10       % Reconnect keeps looking for the camera this long
+        %
     end
 
     methods
@@ -129,6 +141,11 @@ classdef FcxdCamera < handle
         end
 
         function connect(obj)
+            % SV, December 9, 2026: I added
+            % (v1.7.8) a camera unplugged and plugged in again leaves a dead video object behind. While it sat
+            % there, connect() returned at once and Preview could never bring the picture back.
+            if ~isempty(obj.Vid) && ~isvalid(obj.Vid), obj.Vid = []; end
+            %
             if obj.Simulate || ~isempty(obj.Vid), return; end
             % SV, November 17, 2026: I changed
             % obj.Vid = videoinput('pointgrey', 1, 'F7_Mono8_1024x768_Mode1');
@@ -158,6 +175,22 @@ classdef FcxdCamera < handle
 
         function tf = isConnected(obj)
             tf = obj.Simulate || (~isempty(obj.Vid) && isvalid(obj.Vid));
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam 2026-12-09: "when i unplug the camera and replug the camera with the app open, when i hit
+        % preview i need it to reconnect") Is the camera really sending pictures? A camera unplugged and plugged
+        % in again leaves a video object that still exists and still says it is running, but delivers nothing.
+        % Cheap: it only waits for a frame when the live stream is supposed to be running.
+        function tf = healthy(obj)
+            tf = true;
+            if obj.Simulate || obj.Recording, return; end
+            if isempty(obj.Vid) || ~isvalid(obj.Vid), tf = false; return; end
+            if ~obj.IdleLive, return; end
+            if ~isrunning(obj.Vid), tf = false; return; end
+            hold_ = obj.holdLive(); %#ok<NASGU>
+            try flushdata(obj.Vid); catch, end
+            tf = ~isempty(obj.peekIdle(1.5));
         end
 
         function preview(obj)
@@ -348,6 +381,31 @@ classdef FcxdCamera < handle
             catch
             end
             obj.IdleLive = false;
+            % SV, December 10, 2026: I added  (v1.7.9: the Camera light goes grey, no live view is asked for)
+            obj.LiveOk = [];
+            if ~isempty(obj.OnLive), try obj.OnLive('off'); catch, end, end
+            %
+        end
+
+        % SV, December 10, 2026: I added
+        % (v1.7.9, Sam 2026-12-10: "if a live image is not coming through, it should probably be red") Called by the
+        % live view's own timer on each tick (no timer of its own, so nothing runs while the live view is off).
+        % got = a picture arrived since the last tick. OnLive is called only when the answer changes.
+        function liveSeen(obj, got)
+            if got
+                obj.LiveSeenT = tic; obj.LiveMiss = 0;
+                ok = true;
+            else
+                % 5 empty ticks in a row as well as the 2 s: when MATLAB itself was busy for 2 s, one tick can find
+                % nothing (counts() may have just taken the frames out) although the camera is fine
+                obj.LiveMiss = obj.LiveMiss + 1;
+                if obj.LiveMiss < 5 || toc(obj.LiveSeenT) < obj.LiveDeadSec, return; end
+                ok = false;
+            end
+            if isequal(obj.LiveOk, ok), return; end
+            obj.LiveOk = ok;
+            if isempty(obj.OnLive), return; end
+            if ok, obj.OnLive('live'); else, obj.OnLive('dead'); end
         end
 
         function showSnapshot(obj)
@@ -373,6 +431,11 @@ classdef FcxdCamera < handle
         function B = burst(obj, n, sec)
             % n frames over about sec seconds (the empty-box background: its median is the photo,
             % its spread the camera noise for the tracker's threshold)
+            % SV, December 9, 2026: I added
+            % (v1.7.8) one hold for the whole burst, so the live timer never flushes a frame this photo is
+            % waiting for. See holdLive.
+            hold_ = obj.holdLive(); %#ok<NASGU>
+            %
             first = obj.snapshot(); first = first(:, :, 1);
             B = zeros(size(first, 1), size(first, 2), n, 'like', first); B(:, :, 1) = first;
             for k = 2:n
@@ -399,17 +462,141 @@ classdef FcxdCamera < handle
         function img = snapshot(obj)
             if obj.Simulate, img = obj.simFrame(1); return; end
             obj.connect();
-            if obj.IdleLive && isrunning(obj.Vid)
-                % camera already running for the Live tab: take its newest frame
-                t = tic;
-                while obj.Vid.FramesAvailable == 0 && toc(t) < 2
-                    pause(0.02);
+            % SV, December 9, 2026: I changed
+            % if obj.IdleLive && isrunning(obj.Vid)
+            %     % camera already running for the Live tab: take its newest frame
+            %     t = tic;
+            %     while obj.Vid.FramesAvailable == 0 && toc(t) < 2
+            %         pause(0.02);
+            %     end
+            %     img = peekdata(obj.Vid, 1);
+            %     img = img(:, :, 1);
+            % else
+            %     img = getsnapshot(obj.Vid);
+            % end
+            % to this:
+            % (v1.7.8, 5th Flr 2026-12-09: the live stream stopped delivering while the camera still reported that
+            % it was running, so peekdata returned 0-by-0 and Empty box photo died with "Unable to perform
+            % assignment because the size of the left side is 768-by-1024 and the size of the right side is 0-by-0".
+            % A stalled stream is now restarted once, then getsnapshot is tried, and only then does it give up,
+            % with a sentence that says what to do instead of a MATLAB assignment error)
+            img = [];
+            hold_ = obj.holdLive(); %#ok<NASGU>             % the live timer must not flush the frame we wait for
+            if obj.IdleLive && ~isempty(obj.Vid) && isvalid(obj.Vid) && isrunning(obj.Vid)
+                try flushdata(obj.Vid); catch, end          % drop what is buffered: we want a frame from now
+                img = obj.peekIdle(2);
+                if isempty(img)
+                    obj.restartIdle();                      % the stream stalled: start it again
+                    img = obj.peekIdle(2);
                 end
-                img = peekdata(obj.Vid, 1);
-                img = img(:, :, 1);
-            else
-                img = getsnapshot(obj.Vid);
             end
+            if isempty(img)
+                try
+                    img = getsnapshot(obj.Vid);
+                catch
+                    img = [];
+                end
+            end
+            if isempty(img)
+                error('FcxdCamera:noFrame', ['The camera sent no picture for 2 seconds, although it reports that it ' ...
+                    'is running. Press Reconnect, next to Preview in the Rig panel. If the picture still does not ' ...
+                    'come back, unplug the camera''s USB cable and plug it in again.']);
+            end
+            img = img(:, :, 1);
+            %
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, the cause of the 0-by-0 Empty box photo on the 5th Flr rig: liveTick peeks one frame and then
+        % flushdata()s the buffer on every tick, about 30 times a second, so a photo waiting for FramesAvailable > 0
+        % could lose that race for its whole 2 s wait and get an empty frame back, while the live picture kept
+        % moving. Anything that needs its own frame holds the live timer still for as long as the returned object
+        % lives. Nested holds count, so a burst holds it once for all of its frames. Never while recording, where
+        % the timer is what takes the frames out to disk.)
+        function h = holdLive(obj)
+            h = [];
+            if obj.Simulate || obj.Recording, return; end
+            obj.LiveHold = obj.LiveHold + 1;
+            if obj.LiveHold == 1, obj.stopLiveTimer(); end
+            h = onCleanup(@() obj.releaseLive());
+        end
+
+        % SV, December 9, 2026: I added  (v1.7.8) the end of one holdLive; the last one restarts the live timer.
+        function releaseLive(obj)
+            obj.LiveHold = max(0, obj.LiveHold - 1);
+            if obj.LiveHold == 0 && obj.IdleLive && ~obj.Recording
+                try obj.startLiveTimer(); catch, end
+            end
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8) the newest frame of the running live stream, or [] when none arrived within wait seconds.
+        function img = peekIdle(obj, wait)
+            img = [];
+            t = tic;
+            while toc(t) < wait
+                if obj.Vid.FramesAvailable > 0
+                    try
+                        img = peekdata(obj.Vid, 1);
+                    catch
+                        img = [];
+                    end
+                    if ~isempty(img), return; end
+                end
+                pause(0.02);
+            end
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8) start the live stream again after it stalled. Never during a recording, where stopping the
+        % camera would cut the video short.
+        function restartIdle(obj)
+            if obj.Recording, return; end
+            try
+                if isrunning(obj.Vid), stop(obj.Vid); end
+                flushdata(obj.Vid);
+                obj.Vid.LoggingMode = 'memory';
+                start(obj.Vid);
+            catch
+            end
+        end
+
+        % SV, December 9, 2026: I added
+        % (v1.7.8, Sam 2026-12-09: "there was also a camera bug where somehow the app glitched and i had to close
+        % the app and reopen it to get the camera live feed reconnected. this was disruptive because i had to wait
+        % a while for the compression to finish before closing the app to reconnect the camera". This drops the
+        % camera object, makes the toolbox look for the hardware again and brings the live picture back, without
+        % touching the video jobs. It refuses while recording)
+        function reconnect(obj)
+            if obj.Simulate, return; end
+            if obj.Recording
+                error('FcxdCamera:recording', ['The camera is recording. Reconnect only works between sessions, ' ...
+                    'because stopping the camera now would cut the video short.']);
+            end
+            wasLive = obj.IdleLive;
+            try obj.disconnect(); catch, end
+            try imaqreset; catch, end
+            obj.Vid = [];
+            % SV, December 10, 2026: I changed
+            % obj.connect();
+            % to this:
+            % (v1.7.9, 5th Flr 2026-12-10 13:35: Reconnect pressed right after the cable went back in failed, and
+            % worked a minute later. Windows only had the camera back 1.5 s AFTER Reconnect had started (its own record:
+            % arrival 13:35:09.7), and connect() looks just once. It now keeps looking for ReconnectSec. A camera that
+            % is there but not ready yet can also fail part-way through connect(), so its half-made object is dropped)
+            t0 = tic;
+            while true
+                try
+                    obj.connect();
+                    break;
+                catch e
+                    try obj.disconnect(); catch, end
+                    if toc(t0) >= obj.ReconnectSec, rethrow(e); end
+                    pause(1);
+                end
+            end
+            %
+            if wasLive, obj.previewIdle(); end
         end
 
         function setROI(obj, pos)
@@ -596,6 +783,7 @@ classdef FcxdCamera < handle
                 'BusyMode', 'drop', 'TimerFcn', @(~, ~) obj.liveTick(), ...
                 'Name', 'FCXD_SVv1 live view');
             %
+            obj.LiveSeenT = tic; obj.LiveMiss = 0; obj.LiveOk = [];   % SV, December 10, 2026: I added (v1.7.9: liveSeen's clock starts here)
             start(obj.LiveTimer);
         end
 
@@ -686,6 +874,7 @@ classdef FcxdCamera < handle
         function liveTick(obj)
             % Recording: take the frames out of memory with their times and
             % show the newest one. Idle: show the newest frame, drop the rest.
+            got = false;   % SV, December 10, 2026: I added (v1.7.9: did a picture arrive since the last tick? see liveSeen)
             try
                 % SV, November 12, 2026: I changed
                 % live = ~isempty(obj.LiveImage) && isvalid(obj.LiveImage);
@@ -744,9 +933,11 @@ classdef FcxdCamera < handle
                 elseif ~isempty(obj.Vid) && isrunning(obj.Vid)
                     if obj.Recording
                         img = obj.drain(show);
+                        got = obj.LastDrainN > 0;   % SV, December 10, 2026: I added (v1.7.9)
                     elseif ~live
                         obj.stopLiveTimer(); return;
                     elseif obj.Vid.FramesAvailable > 0
+                        got = true;   % SV, December 10, 2026: I added (v1.7.9)
                         if show, img = peekdata(obj.Vid, 1); end
                         flushdata(obj.Vid);
                         % SV, November 13, 2026: I added
@@ -773,6 +964,13 @@ classdef FcxdCamera < handle
                 %
             catch
             end
+            % SV, December 10, 2026: I added
+            % (v1.7.9) outside the try above: an unplugged camera's dead object makes that one fail, and that is
+            % exactly when the light must go red
+            if ~obj.Simulate
+                try obj.liveSeen(got); catch, end
+            end
+            %
         end
 
         function img = drain(obj, wantImage)

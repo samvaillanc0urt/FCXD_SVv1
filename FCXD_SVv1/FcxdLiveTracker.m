@@ -110,6 +110,17 @@ classdef FcxdLiveTracker < handle
         % position whatever the picture shows; Re-track's job field 'blank' sets it, QT.retrack.blankFrames records it
         BlankFrames = zeros(0, 2)
         LogCands = false        % true = keep every frame's candidates in CandLog (for tuning; off in the app)
+        % SV, December 9, 2026: I added
+        % (v1.7.8, the 5th Flr rig on 2026-12-09, and Sam's OK there to "set all the size rules from that mouse": "ok
+        % this is probably good". The mouse rules above are in cm. In an EZM still on the FCXD box's scale the mouse
+        % measured 2.6-3.7 cm2, under PlausAreaCm2 3 and far under ClearAreaCm2 10, so once lost it was never found
+        % again: 6 of 8 test frames tracked, 8 of 8 at the right scale. When Auto measures a mouse smaller than any real
+        % mouse at the current scale (RefMouseCm2), the scale must be off, and the SIZE rules (MinHalf, Plaus, Clear,
+        % HwRange) use the scale the mouse implies instead: MouseScale = measured / RefMouseCm2. It is 1, i.e. no
+        % change at all, for any mouse that measures RefMouseCm2 or more, as every FCXD box mouse does at the box's own
+        % scale. It never makes a rule stricter. Distances, speed and the track length keep the calibrated scale.)
+        MouseScale = 1
+        RefMouseCm2 = 6         % a mouse seen from above is ~6.6-20 cm2 (the box's 2000-6000 mp4 px2 at 17.4 px/cm)
         CandLog = []            % one row per frame: frameNo best gap HwTyp AreaTyp, then per candidate (3): x y hw area Es dPerFrame
         CandN = 0               % rows of CandLog used
         %
@@ -611,6 +622,9 @@ classdef FcxdLiveTracker < handle
             % Permissive detection (just above the camera noise, no Animal filter); the biggest blob per
             % frame counts as the mouse if it is >= 600 mp4 px^2 (under a third of the smallest mouse body,
             % ~2000). frames: H x W x n uint8, camera px
+            % SV, December 9, 2026: I added
+            % (v1.7.8: no longer the biggest blob. The darkest blob of at least 300 mp4 px2 is the mouse, see below)
+            %
             R = struct('n', 0, 'found', 0, 'dark', NaN, 'floor', NaN, 'area', NaN, 'sigma', NaN);
             if ~obj.HasBg || isempty(frames), return; end
             if ndims(frames) == 3, frames = reshape(frames, size(frames, 1), size(frames, 2), 1, []); end
@@ -623,8 +637,29 @@ classdef FcxdLiveTracker < handle
             for k = 1:n
                 cc = bwconncomp(BW(:, :, k), 8);
                 if cc.NumObjects == 0, continue; end
-                np = cellfun(@numel, cc.PixelIdxList); [m, j] = max(np);
-                if m * px2 < 600, continue; end
+                % SV, December 9, 2026: I changed
+                % np = cellfun(@numel, cc.PixelIdxList); [m, j] = max(np);
+                % if m * px2 < 600, continue; end
+                % to this:
+                % (v1.7.8, Zoe's real EZM video from the 5th Flr rig, 2026-12-09: that camera is about 4 x less noisy
+                % than the OFT's, so this look's threshold fell to 4 grey levels, and the floor seen through the middle
+                % of the ring, about 8 grey levels darker than in the empty box photo, became one 80,000 mp4 px2 blob
+                % with the mouse joined to it. Taken as the mouse, it set Min size to 13,000 against a mouse of ~800.
+                % The mouse is the darkest thing in the box, so the blob is now the one with the darkest pixels, not the
+                % biggest. The size floor is 300 mp4 px2, since the EZM mouse there was only ~800.
+                % "The darkest pixels" = the mean of its 20 darkest, the same count for every blob: self-test T49 showed
+                % that a percentile of each blob (first version) ranks a huge joined blob below a small dark object,
+                % since the mouse is only a sliver of the huge one)
+                Dk = D(:, :, k);
+                np = cellfun(@numel, cc.PixelIdxList) * px2;
+                pk = zeros(1, cc.NumObjects);
+                for q = find(np >= 300)
+                    sv = sort(Dk(cc.PixelIdxList{q}), 'descend');
+                    pk(q) = mean(sv(1:min(20, numel(sv))));
+                end
+                [mx, j] = max(pk);
+                if mx <= 0, continue; end
+                %
                 % SV, November 16, 2026: I changed
                 % Dk = D(:, :, k); dk(k) = median(Dk(cc.PixelIdxList{j})); ar(k) = m * px2;
                 % to this:
@@ -632,9 +667,28 @@ classdef FcxdLiveTracker < handle
                 % also took in the blurred rim and the cable: 2.1 x the synthetic mouse's size, so Auto's Min size
                 % came out at half a mouse and its "darker than the floor" too small. The mouse = the blob's pixels
                 % at least half as dark as its darkest tenth (the body); its size and darkness from those)
-                Dk = D(:, :, k); px = cc.PixelIdxList{j}; dv = Dk(px);
-                core = dv >= 0.5 * prctile(dv, 90);
-                dk(k) = median(dv(core)); ar(k) = nnz(core) * px2;
+                % SV, December 9, 2026: I changed
+                % Dk = D(:, :, k); px = cc.PixelIdxList{j}; dv = Dk(px);
+                % core = dv >= 0.5 * prctile(dv, 90);
+                % dk(k) = median(dv(core)); ar(k) = nnz(core) * px2;
+                % to this:
+                % (v1.7.8, the same EZM video: the darkest tenth of the joined blob was the faint floor, so its "body"
+                % was the floor too. The body is now found around the blob's darkest pixel: first the connected part
+                % at least half as dark as the blob's darkest pixels, then, as before, the connected part at least
+                % half as dark as THAT body's darkest tenth. The first step only finds which pixels are the body; the
+                % second is the November 16 rule above applied to the body alone, so a mouse with nothing joined to it
+                % measures as it did before)
+                px = cc.PixelIdxList{j}; dv = Dk(px);
+                [~, ip] = max(dv); thr = 0.5 * mx;
+                for pass = 1:2
+                    cm = false(size(Dk)); cm(px(dv >= thr)) = true;
+                    c2 = bwconncomp(cm, 8);
+                    q = find(cellfun(@(z) any(z == px(ip)), c2.PixelIdxList), 1);
+                    core = c2.PixelIdxList{q};
+                    thr = 0.5 * prctile(Dk(core), 90);
+                end
+                dk(k) = median(Dk(core)); ar(k) = numel(core) * px2;
+                %
                 %
             end
             ok = ~isnan(dk); R.found = nnz(ok);
@@ -729,7 +783,11 @@ classdef FcxdLiveTracker < handle
             % mouse; a clear mouse elsewhere replaces a poor blob)
             Es = Inf(1, K); clr = false(1, K);
             if row(1) > 0
-                wpc = obj.PxPerCm / f;                               % work px per cm
+                % SV, December 9, 2026: I changed
+                % wpc = obj.PxPerCm / f;                               % work px per cm
+                % to this:  (v1.7.8, see MouseScale: the mouse's own size, when it measures smaller than any mouse)
+                wpc = obj.PxPerCm / f * sqrt(obj.MouseScale);        % work px per cm, for the size rules
+                %
                 hwLo = obj.HwRangeCm(1) * wpc; hwHi = obj.HwRangeCm(2) * wpc;
                 if isnan(obj.HwTyp)
                     obj.HwTyp = min(max(row(1 + 4), hwLo), hwHi);    % first thickest blob, within a mouse's range
@@ -790,7 +848,11 @@ classdef FcxdLiveTracker < handle
                 % SV, November 25, 2026: I changed
                 % obj.HwTyp = 0.98 * obj.HwTyp + 0.02 * v(4);          % slow update of the typical width
                 % to this:  (v1.7.4: learned only from mouse-thick blobs, and kept in a mouse's range, HwRangeCm)
-                wpc = obj.PxPerCm / f;
+                % SV, December 9, 2026: I changed
+                % wpc = obj.PxPerCm / f;
+                % to this:  (v1.7.8: the same size scale as above, see MouseScale)
+                wpc = obj.PxPerCm / f * sqrt(obj.MouseScale);
+                %
                 if v(4) >= 0.7 * obj.HwTyp
                     obj.HwTyp = min(max(0.98 * obj.HwTyp + 0.02 * v(4), obj.HwRangeCm(1) * wpc), obj.HwRangeCm(2) * wpc);
                 end
@@ -978,6 +1040,16 @@ classdef FcxdLiveTracker < handle
     end
 
     methods (Static)
+        % SV, December 9, 2026: I added
+        % (v1.7.8) the size scale a measured mouse implies, see MouseScale: 1 unless the mouse (mp4 px2, Auto's look)
+        % measures under refCm2 at pxPerCmMp4; never above 1, never below 0.05
+        function s = mouseScale(areaPx2, pxPerCmMp4, refCm2)
+            if nargin < 3, refCm2 = 6; end
+            s = 1;
+            if ~(isfinite(areaPx2) && areaPx2 > 0 && isfinite(pxPerCmMp4) && pxPerCmMp4 > 0), return; end
+            s = min(1, max(0.05, (areaPx2 / pxPerCmMp4 ^ 2) / refCm2));
+        end
+
         % SV, November 13, 2026: I added
         function [v, why] = autoValue(name, R, pxPerCmMp4, fps)
             % (v1.6.5, Sam's pick B) the Auto value of one slider. R = autoLook's result (the mouse sliders).
@@ -1072,7 +1144,11 @@ classdef FcxdLiveTracker < handle
             try
                 if nargin >= 2 && ~isempty(xd) && size(xd, 1) >= 3 && any(xd(3, :) == 1), return; end
                 I = fcxd_parse_id(expId);
-                tf = I.ok && ~I.isTest && startsWith(lower(I.day), 'retr');
+                % SV, December 9, 2026: I changed
+                % tf = I.ok && ~I.isTest && startsWith(lower(I.day), 'retr');
+                % to this:  (v1.7.8: a free Day tag that happens to start with "Retr" is not an FCXD Retrieval)
+                tf = I.ok && ~I.isTest && ~(isfield(I, 'isFree') && I.isFree) && startsWith(lower(I.day), 'retr');
+                %
             catch
             end
         end

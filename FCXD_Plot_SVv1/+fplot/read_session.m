@@ -44,6 +44,11 @@ function [runs, why] = read_session(folder, opts)
 %                     them; on Retr the pretend shock = tone start + cs_dur - us_dur to tone start + cs_dur.
 %                     Empty for files without ts / cs_dur: fplot.metric then uses the cue frames as before
 %   csDur, usDur      the tone and shock lengths saved with the session (s), NaN when not saved
+% SV, December 8, 2026: I added
+%   shockReview       Sam's shock review (core 1.7.8, QuickTrack\shock_review.json): .onFrame (k x 1, 1-based video
+%                     frame each shock starts), .tone (k x 1, its CS+, 0 = none), .sam {k x 1} ('' = not changed, else
+%                     'avoided' or 'shocked'). Empty when there is no review, it can't be read, or it is another run's
+%
 %
 %   nFrames, fps, px2cm, started (datenum), folder, files
 %
@@ -174,6 +179,22 @@ for r = 1:numel(rig)
     S.id = folderId;
     S.idInFile = char(R.exp_ID);
     [S.mouse, S.group, S.day] = parseId(S.id);
+    % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, free day tags. Core 1.7.8 saves the ID's parts in
+    % session_info.id_parts; FCXD_Run: "Read it first, and fall back to parsing only for older sessions". Used only
+    % while the folder still has the ID's name, since a renamed folder's name wins, as in fplot.load_experiment.
+    % isFree = a free day tag such as OFT: no Retrieval pretend shocks on it, as in core)
+    S.isFree = ~isempty(S.day) && isempty(fplot.day_kind(S.day));     % (no day in the name = as before 1.5.0)
+    if isfield(R, 'session_info') && isfield(R.session_info, 'id_parts') && isstruct(R.session_info.id_parts)
+        P = R.session_info.id_parts;
+        if all(isfield(P, {'exp_ID', 'subject', 'group', 'day', 'isFree', 'idFolders'})) && ...
+                strcmp(char(P.exp_ID), S.id) && logical(P.idFolders) && ~isempty(char(P.day))
+            S.mouse = fplot.mouse_name(char(P.subject));
+            S.group = lower(char(P.group));
+            S.day = char(P.day);
+            S.isFree = logical(P.isFree);
+        end
+    end
+    %
     S.started = NaN;
     % SV, November 29, 2026: I changed
     % if isfield(R.session_info, 'started'), S.started = datenum(R.session_info.started); end
@@ -215,10 +236,21 @@ for r = 1:numel(rig)
     % tone is one cs_dur clip that stops by itself, and training's shock starts cs_dur - us_dur after it starts)
     S.shockSec = shockWindows(R);
     %
+    % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0: a free day tag gets no Retrieval pretend shocks, as in core
+    % 1.7.8, "even for a tag like RetrOFT". Real shocks on such a day stay. fplot.metric reads noPretend)
+    S.noPretend = S.isFree;
+    if S.isFree && isempty(S.shocks) && ~(isfield(R, 'ts') && isfield(R.ts, 'us_on') && ~isempty(R.ts.us_on))
+        S.shockSec = zeros(0, 2);
+    end
+    %
     % SV, November 26, 2026: I added (the tone and shock lengths, for the "How it's calculated" text; NaN = not saved)
     S.csDur = NaN; S.usDur = NaN;
     if isfield(R, 'cs_dur') && ~isempty(R.cs_dur), S.csDur = double(R.cs_dur(1)); end
     if isfield(R, 'us_dur') && ~isempty(R.us_dur), S.usDur = double(R.us_dur(1)); end
+    %
+    % SV, December 8, 2026: I added (core 1.7.8's shock review: Sam's own avoided / shocked call for each shock he
+    % checked in the video, from QuickTrack\shock_review.json; fplot.metric uses it for Shocks avoided)
+    S.shockReview = readShockReview(folder, stamp);
     %
     S.fps = NaN;
     if isfield(R.session_info, 'fps_measured'), S.fps = double(R.session_info.fps_measured); end
@@ -463,16 +495,51 @@ end
 
 function [mouse, group, day] = parseId(id)
 % Subject_group_Day_Initials_MonDD, where the group part is optional (Fib.PMA_01_TrainD2_SV_Nov16).
-mouse = ''; group = ''; day = '';
-p = strsplit(id, '_');
-iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Ext|Test)', 'once')), 1);
-if isempty(iDay), return; end
-day = p{iDay};
-before = p(1:iDay - 1);
-if ~isempty(before) && any(strcmpi(before{end}, {'sham', 'tms'}))
-    group = lower(before{end});
-    before(end) = [];
+% SV, December 9, 2026: I changed
+% mouse = ''; group = ''; day = '';
+% p = strsplit(id, '_');
+% iDay = find(~cellfun(@isempty, regexpi(p, '^(Hab|Train|Retr|Ext|Test)', 'once')), 1);
+% if isempty(iDay), return; end
+% day = p{iDay};
+% before = p(1:iDay - 1);
+% if ~isempty(before) && any(strcmpi(before{end}, {'sham', 'tms'}))
+%     group = lower(before{end});
+%     before(end) = [];
+% end
+% mouse = strjoin(before, '_');
+% mouse = fplot.mouse_name(mouse);      % SV, November 29, 2026: I added (Fib.PMA_1 = Fib.PMA_01, Sam's pick B)
+% to this (FCXD_Plot_SVv1.5.0, free day tags: fplot.parse_id, the same rule as before plus core 1.7.8's free tag,
+% kept in one place. No day found = no mouse, as here before):
+[mouse, group, day] = fplot.parse_id(id);
+if isempty(day), mouse = ''; end
+%
 end
-mouse = strjoin(before, '_');
-mouse = fplot.mouse_name(mouse);      % SV, November 29, 2026: I added (Fib.PMA_1 = Fib.PMA_01, Sam's pick B)
+
+% SV, December 8, 2026: I added
+function V = readShockReview(folder, stamp)
+% Sam's shock review for one run (core 1.7.8 writes <session>\QuickTrack\shock_review.json). Only the shocks he
+% changed matter here: .sam '' = he left the computer's verdict. A review of another run in the same folder (its
+% video name holds another camera start) is not used. Nothing is written.
+V = struct('onFrame', zeros(0, 1), 'tone', zeros(0, 1), 'sam', {cell(0, 1)});
+f = fullfile(folder, 'QuickTrack', 'shock_review.json');
+if ~isfile(f), return; end
+try
+    J = jsondecode(fileread(f));
+    if isfield(J, 'video') && ~isempty(stamp) && ~contains(char(J.video), stamp), return; end
+    if ~isfield(J, 'shocks') || isempty(J.shocks), return; end
+    sh = J.shocks;
+    if iscell(sh), sh = [sh{:}]; end      % jsondecode gives a cell when the shocks' fields differ
+    n = numel(sh);
+    on = NaN(n, 1); tn = zeros(n, 1); sam = repmat({''}, n, 1);
+    for k = 1:n
+        on(k) = double(sh(k).on_frame);
+        if isfield(sh(k), 'tone') && ~isempty(sh(k).tone), tn(k) = double(sh(k).tone); end
+        s = lower(strtrim(char(string(sh(k).sam))));
+        if any(strcmp(s, {'avoided', 'shocked'})), sam{k} = s; end
+    end
+    V = struct('onFrame', on, 'tone', tn, 'sam', {sam});
+catch
+    % an unreadable review is left out, and the computer's verdicts stand
 end
+end
+%

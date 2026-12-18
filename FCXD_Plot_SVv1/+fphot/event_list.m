@@ -104,12 +104,33 @@ T = [ ...
          0, 0, [-70 -10], [0 0], false, false, false, 'Sam''s Photometry_Analysis_TMS_SVv8, whole-session page')
     %
     %
+    % SV, December 7, 2026: I added (Sam: "Yes, A, but I want to be able to change the bins, so just call it binned.
+    % You can do 1min, 2min, 5min bins": TMS train's trials and windows, the trains grouped by time or the first ten
+    % one by one, option A of tms_new_metrics_where_mockups_A-C)
+    % SV, December 10, 2026: I changed
+    % item('tms_binned',    'Binned',                        'TMS',      {'Every train'}, ...
+    %      2, 8, [-1.5 -0.5], [0 8], false, false, false, 'Sam''s TMS train windows, the trains in time bins')
+    % to this (Sam: "for the binned tab, call it TMS train binned"):
+    item('tms_binned',    'TMS train binned',              'TMS',      {'Every train'}, ...
+         2, 8, [-1.5 -0.5], [0 8], false, false, false, 'Sam''s TMS train windows, the trains in time bins')
+    %
+    % SV, December 7, 2026: I changed
+    % item('tms_first',     'First 10 trains',               'TMS',      {'Every train'}, ...
+    %      2, 8, [-1.5 -0.5], [0 8], false, false, false, 'Sam''s TMS train windows, the first ten trains')
+    % to this (Sam: "Don't they all come right after each other so they can all go on one plot and a longer baseline
+    % at the beginning? ... more like the whole session Plot": one trace, z-scored once to Whole session's baseline,
+    % with each train's AUC 0-8 s and AUC 2 0-4 s on it; no trace window, as Whole session):
+    item('tms_first',     'First 10 trains',               'TMS',      {}, ...
+         0, 0, [-70 -10], [0 8], false, false, false, 'Whole session''s baseline, the first ten trains on one trace')
+    %
+    %
     ];
 % SV, December 7, 2026: I changed
 % T(1).auc2 = [4 8];
 % to this (Sam's new default, above):
 T(1).auc2 = [0 4];
 %
+T(3).auc2 = [0 4]; T(4).auc2 = [0 4];             % SV, December 7, 2026: I added (Binned and First 10 trains, as TMS train)
 [T.tab] = deal('tms');
 if nargin < 1, which = 'pma'; end
 switch which

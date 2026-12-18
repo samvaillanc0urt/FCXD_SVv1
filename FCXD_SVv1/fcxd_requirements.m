@@ -157,14 +157,20 @@ R = add(R, 'tdt', 'TDT MATLAB SDK (TDTbin2mat)', 'reading TDT photometry blocks 
 % pop-up. The zip is in the app FOLDER only (build_mlappinstall leaves it out), so the
 % installed copy looks for an installed IDE instead.
 ideZip = dir(fullfile(tp, 'ArduinoIDE', 'Arduino IDE*.zip'));
-cand = {};
-for e = {'ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'}
-    r = getenv(e{1});
-    if isempty(r), continue; end
-    if strcmp(e{1}, 'LOCALAPPDATA'), r = fullfile(r, 'Programs'); end
-    cand = [cand, {fullfile(r, 'Arduino IDE', 'Arduino IDE.exe'), fullfile(r, 'Arduino', 'arduino.exe')}]; %#ok<AGROW>
-end
-inst = cand(cellfun(@isfile, cand));
+% SV, December 8, 2026: I changed
+% cand = {};
+% for e = {'ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'}
+%     r = getenv(e{1});
+%     if isempty(r), continue; end
+%     if strcmp(e{1}, 'LOCALAPPDATA'), r = fullfile(r, 'Programs'); end
+%     cand = [cand, {fullfile(r, 'Arduino IDE', 'Arduino IDE.exe'), fullfile(r, 'Arduino', 'arduino.exe')}]; %#ok<AGROW>
+% end
+% inst = cand(cellfun(@isfile, cand));
+% to this (the same search as the Design tab's "Open in Arduino IDE" button, so the two always agree;
+% it also looks on the Desktop, in the rig's old local folder, and in Box):
+inst = fcxd_find_arduino_ide();
+if ~isempty(inst), inst = {inst}; else, inst = {}; end
+%
 % (texts kept short: the Setup check row has room for one line after the name)
 if ~isempty(ideZip)
     ok = true; det = 'included: third_party\ArduinoIDE';

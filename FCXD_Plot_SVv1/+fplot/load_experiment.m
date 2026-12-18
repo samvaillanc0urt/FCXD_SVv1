@@ -45,12 +45,20 @@ E = struct('root', root, 'days', {{}}, 'runs', {{}}, 'groups', {{}}, 'notes', {{
 %
 top = dir(root);
 top = top([top.isdir] & ~startsWith({top.name}, {'.', '_'}));
-% one token only: R2020b drops tokens inside optional groups (seen in FCXD_SVv1 v1.5.7, versionNum)
-dayRe = '^(?:(?:sham|tms)_)?((?:Hab|Train|Retr|Test|Ext)[A-Za-z]*\d*)$';
+% SV, December 9, 2026: I changed
+% % one token only: R2020b drops tokens inside optional groups (seen in FCXD_SVv1 v1.5.7, versionNum)
+% dayRe = '^(?:(?:sham|tms)_)?((?:Hab|Train|Retr|Test|Ext)[A-Za-z]*\d*)$';
+% cand = {};
+% for i = 1:numel(top)
+%     tok = regexpi(top(i).name, dayRe, 'tokens', 'once');
+%     if isempty(tok), continue; end
+% to this (FCXD_Plot_SVv1.5.0, free day tags: fplot.day_folder also takes OFT or tms_EZM when a session inside
+% carries that tag; FCXD Day folders as before):
 cand = {};
 for i = 1:numel(top)
-    tok = regexpi(top(i).name, dayRe, 'tokens', 'once');
-    if isempty(tok), continue; end
+    tok = {fplot.day_folder(root, top(i).name)};
+    if isempty(tok{1}), continue; end
+%
     sub = dir(fullfile(root, top(i).name));
     sub = sub([sub.isdir] & ~startsWith({sub.name}, {'.', '_'}));
     % SV, December 2, 2026: I changed
@@ -130,7 +138,11 @@ for c = 1:size(cand, 1)
     byDay(day) = list;
 end
 
-E.days = sortDays(keys(byDay));
+% SV, December 9, 2026: I changed
+% E.days = sortDays(keys(byDay));
+% to this (FCXD_Plot_SVv1.5.0: with a free day tag, days by their first session's start):
+E.days = sortDays(keys(byDay), byDay);
+%
 E.runs = cellfun(@(d) sortByMouse(byDay(d)), E.days, 'UniformOutput', false);
 g = {};
 for d = 1:numel(E.runs), g = [g, {E.runs{d}.group}]; end %#ok<AGROW>
@@ -171,7 +183,11 @@ for c = 1:size(cand, 1)
     day = cand{c, 2};
     if isKey(byDay, day), byDay(day) = [byDay(day), s]; else, byDay(day) = s; end
 end
-E.days = sortDays(keys(byDay));
+% SV, December 9, 2026: I changed
+% E.days = sortDays(keys(byDay));
+% to this (FCXD_Plot_SVv1.5.0: with a free day tag, days by their first session's start):
+E.days = sortDays(keys(byDay), byDay);
+%
 E.list = cellfun(@(d) byDay(d), E.days, 'UniformOutput', false);
 E.runs = cell(1, numel(E.days));
 E.loaded = false(1, numel(E.days));
@@ -208,7 +224,13 @@ function list = sortByMouse(list)
 list = list(o);
 end
 
-function d = sortDays(d)
+% SV, December 9, 2026: I changed
+% function d = sortDays(d)
+% to this (FCXD_Plot_SVv1.5.0, free day tags: byDay = day -> its sessions, each with .folder. FCXD days alone keep
+% the name order below. With any free day such as OFT, every day goes by its first session's camera start, and a day
+% with no start found goes last, in the name order; FCXD_Run: "By the first session's date and time is fine"):
+function d = sortDays(d, byDay)
+%
 order = {'hab', 'train', 'retr', 'test', 'ext'};
 key = zeros(numel(d), 2);
 for i = 1:numel(d)
@@ -219,8 +241,37 @@ for i = 1:numel(d)
     if isempty(p), p = numel(order) + 1; end
     key(i, :) = [p, num];
 end
-[~, o] = sortrows(key);
+% SV, December 9, 2026: I changed
+% [~, o] = sortrows(key);
+% to this (FCXD_Plot_SVv1.5.0: by the first session's start when there is a free day tag):
+if nargin >= 2 && any(cellfun(@(x) isempty(fplot.day_kind(x)), d))
+    t = cellfun(@(x) firstStart(byDay(x)), d);         % (a containers.Map takes one level of indexing only)
+    t = t(:);
+    noT = isnan(t);
+    t(noT) = 0;
+    [~, o] = sortrows([noT, t, key]);
+else
+    [~, o] = sortrows(key);
+end
+%
 d = d(o);
+end
+
+% SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, the day order with free day tags)
+function t = firstStart(list)
+% the earliest camera start among one day's sessions (list = struct array with .folder), as a datenum: the
+% camera_YYYY-MM-DD_HH-MM-SS in any file name in a session folder or its QuickTrack folder (the .mp4, the raw .avi,
+% the QuickTrack files). NaN = none found. Listings only, nothing is opened.
+t = NaN;
+folders = {list.folder};
+for k = 1:numel(folders)
+    v = [dir(fullfile(folders{k}, '*camera_*')); dir(fullfile(folders{k}, 'quicktrack', '*camera_*'))];
+    for j = 1:numel(v)
+        st = regexp(v(j).name, 'camera_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})', 'tokens', 'once');
+        if isempty(st), continue; end
+        t = min(t, datenum(st{1}, 'yyyy-mm-dd_HH-MM-SS'));      % min(NaN, x) = x
+    end
+end
 end
 
 function s = shortName(folder)

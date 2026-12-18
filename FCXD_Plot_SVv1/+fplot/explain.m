@@ -74,10 +74,27 @@ switch it.id
             'minus Platform), in percentage points rather than fractions. Time in neither zone counts toward neither. ' ...
             'Platform vs reward shows the two numbers it is made of. This page is Place preference.'], WEIGHT};
     case 'reward_tone_iti'
-        t = {['For each tone, the percent of the tone the mouse spent in the reward zone minus the percent of the ' ...
-            'ITI after it spent there, in percentage points. Above 0, the mouse was in the reward zone more during ' ...
-            'the tone. Below 0, more during the ITI. It is a difference, like Place preference, not a ratio, so a ' ...
-            'tone with no reward time still gives a number. Reward, tone vs ITI shows the two numbers it is made of.'], WEIGHT};
+        % SV, December 10, 2026: I changed
+        % t = {['For each tone, the percent of the tone the mouse spent in the reward zone minus the percent of the ' ...
+        %     'ITI after it spent there, in percentage points. Above 0, the mouse was in the reward zone more during ' ...
+        %     'the tone. Below 0, more during the ITI. It is a difference, like Place preference, not a ratio, so a ' ...
+        %     'tone with no reward time still gives a number. Reward, tone vs ITI shows the two numbers it is made of.'], WEIGHT};
+        % to this (1.5.1: the reward zone's row and the platform's):
+        % SV, December 17, 2026: I changed
+        % t = {['For each tone, the percent of the tone the mouse spent in the zone minus the percent of the ITI after ' ...
+        %     'it spent there, in percentage points. The top row is the reward zone and the bottom row is the platform. ' ...
+        %     'Above 0, the mouse was in that zone more during the tone. Below 0, more during the ITI. It is a ' ...
+        %     'difference, like Place preference, not a ratio, so a tone with no time in the zone still gives a ' ...
+        %     'number. Reward, tone vs ITI and Platform, tone vs ITI show the numbers it is made of.'], WEIGHT};
+        % to this (the whole statement rewritten, not one line of it: Reward, tone vs ITI and Platform, tone vs ITI
+        % left the menu on Sam's word, and Tone vs ITI shows the same two numbers):
+        t = {['For each tone, the percent of the tone the mouse spent in the zone minus the percent of the ITI after ' ...
+            'it spent there, in percentage points. The top row is the reward zone and the bottom row is the platform. ' ...
+            'Above 0, the mouse was in that zone more during the tone. Below 0, more during the ITI. It is a ' ...
+            'difference, like Place preference, not a ratio, so a tone with no time in the zone still gives a ' ...
+            'number. Tone vs ITI shows the numbers it is made of.'], WEIGHT};
+        %
+        %
     % (then Sam renamed Reward preference to Place preference: "like Reward preference" above and "behind Reward
     % preference" below now say Place preference, and its own text names it)
     %
@@ -95,6 +112,14 @@ switch it.id
         t = {['The percent of the tones the mouse spent on the platform (the light bar) and the percent of the ITIs ' ...
             'after them (the full bar), side by side, with a line joining each mouse''s two. It is Reward, tone vs ' ...
             'ITI on the platform instead of the reward zone.'], WEIGHT};
+    % SV, December 17, 2026: I added (this page had no text of its own, so it fell through to the default one. Sam
+    % asked for it on 12-16 and renamed it Tone vs ITI on 12-17, which makes it the tone against ITI page)
+    case 'zone_tone_vs_iti'
+        t = {['The percent of the tones the mouse spent in a zone (the light bar) and the percent of the ITIs after ' ...
+            'them (the full bar), side by side, with a line joining each mouse''s two. The top row is the platform ' ...
+            'and the bottom row is the reward zone. Beside each row is its preference index, the tone minus the ITI ' ...
+            'for every group and day, which is what Tone preference plots. On a habituation day no tone plays, so its ' ...
+            'two bars become one bar of the pooled window and the index leaves that day out.'], WEIGHT};
     %
     %
     %
@@ -171,6 +196,22 @@ if endsWith(it.id, '_rate')
         'rather than averaging the per-minute numbers.'];
 end
 %
+% SV, December 17, 2026: I added (Sam's bin buttons on the Preference pages: there the Bins cell says WHICH tones are
+% in the analysis, not how to group them, so "How it's calculated" has to say which ones were used)
+if isfield(V, 'usesBins') && V.usesBins
+    picked = 'every tone of the day';
+    if isfield(V, 'binPick') && ~isempty(V.binPick)
+        [~, bl] = fplot.bins(9, 'three');
+        k = find(logical(V.binPick));
+        k = k(k <= numel(bl));
+        if ~isempty(k), picked = ['tones ' strjoin(bl(k), ', ') ' only']; end
+    end
+    secs(end + 1) = section('Which tones', {sprintf(['This page uses %s. The bin buttons pick them, and several can ' ...
+        'be on at once. Every number here, the bars, the preference index and the numbers table, comes from the ' ...
+        'same tones. The bins stop at tone 9, so on a day with more tones the later ones are in the page only ' ...
+        'when every bin is on.'], picked)});
+end
+%
 switch V.bins
     case 'each'
         secs(end + 1) = section('Each tone', {'Every tone is its own point, numbered in the order the tones played that day.'});
@@ -180,6 +221,12 @@ switch V.bins
             'are averaged into one point. A tone with no number, because nothing was tracked, is left out of that ' ...
             'average. When the tones don''t divide by three, the last group is smaller (8 tones give 1 to 3, 4 to 6, ' ...
             'and 7 to 8).']});
+    % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, Session bins, Sam's mock-up A picked in his place)
+    case 'session'
+        secs(end + 1) = section('Session', {['The whole recording is one window, from the video''s first frame to ' ...
+            'its last, so each mouse has one point per day. Tones play no part, so it works on a day without tones, ' ...
+            'such as an open field day, and on any other day.']});
+    %
     otherwise
         secs(end + 1) = section('All tones', {['All of the day''s tones become one point per mouse. For each mouse ' ...
             'the behavior is worked out for every tone on its own, then averaged. A tone with no number, because ' ...
@@ -198,11 +245,26 @@ if strcmp(it.id, 'shocks_avoided')
         'zone button. The mouse is on the platform when the middle of its back is inside the platform outline saved ' ...
         'with each session.']});
     %
+    % SV, December 8, 2026: I added (core 1.7.8's shock review)
+    secs(end + 1) = section('Your shock review', {['Where you reviewed a session''s shocks in the Run tab and changed ' ...
+        'a call to avoided or shocked, your call is used for that shock. Shocks you didn''t change keep the rule ' ...
+        'above. Open the folder again to pick up a review made after it was opened.']});
+    %
 % SV, December 5, 2026: I added (the PREFERENCE items use both zones, or the reward zone alone)
 elseif any(strcmp(it.id, {'reward_pref', 'reward_tone_iti', 'platform_vs_reward', 'reward_tone_vs_iti', ...
-        'platform_tone_vs_iti'}))   % (+ paired, + the platform's tone vs ITI)
+        'platform_tone_vs_iti', 'zone_tone_vs_iti'}))   % (+ paired, + the platform's tone vs ITI, + Tone vs ITI)
     uses = 'the reward zone';
-    if any(strcmp(it.id, {'reward_pref', 'platform_vs_reward'})), uses = 'the reward zone and the platform'; end
+    % SV, December 10, 2026: I changed
+    % if any(strcmp(it.id, {'reward_pref', 'platform_vs_reward'})), uses = 'the reward zone and the platform'; end
+    % to this (+ Tone preference, which has a row for each):
+    % SV, December 17, 2026: I changed
+    % if any(strcmp(it.id, {'reward_pref', 'platform_vs_reward', 'reward_tone_iti'})), uses = 'the reward zone and the platform'; end
+    % to this (+ Tone vs ITI, which has a row for each zone as well):
+    if any(strcmp(it.id, {'reward_pref', 'platform_vs_reward', 'reward_tone_iti', 'zone_tone_vs_iti'}))
+        uses = 'the reward zone and the platform';
+    end
+    %
+    %
     if strcmp(it.id, 'platform_tone_vs_iti'), uses = 'the platform'; end
     secs(end + 1) = section('Its zones', {sprintf(['%s always uses %s, so All zones is the only zone button, and ' ...
         'Platform and Reward are greyed out for it. The mouse is in a zone when the middle of its back is inside that ' ...
@@ -258,10 +320,22 @@ if isfield(V, 'habOnly') && V.habOnly
     secs(end + 1) = section('Tone + ITI, pooled', {hab});
 % SV, December 5, 2026: I added (Reward, tone - ITI: its one row compares the two windows)
 elseif any(strcmp(V.periods, 'toneiti'))
+    % SV, December 10, 2026: I changed
+    % secs(end + 1) = section(['Tone ' char(8722) ' ITI'], {on, ['The ITI is the inter-trial interval after each ' ...
+    %     'tone, from the frame after the tone ends to the frame before the next tone starts, and after the last tone ' ...
+    %     'to the end of the video. The one row is each tone''s number minus its ITI''s. On habituation days the tones ' ...
+    %     'are silent, so the row compares the silent tone windows with the ITIs, never pooled.']});
+    % to this (Tone preference has two rows):
     secs(end + 1) = section(['Tone ' char(8722) ' ITI'], {on, ['The ITI is the inter-trial interval after each ' ...
         'tone, from the frame after the tone ends to the frame before the next tone starts, and after the last tone ' ...
-        'to the end of the video. The one row is each tone''s number minus its ITI''s. On habituation days the tones ' ...
-        'are silent, so the row compares the silent tone windows with the ITIs, never pooled.']});
+        'to the end of the video. A row is each tone''s number minus its ITI''s. On habituation days the tones ' ...
+        'are silent, so a row compares the silent tone windows with the ITIs, never pooled.']});
+    %
+%
+% SV, December 9, 2026: I added (Session bins: one row, no tone windows)
+elseif any(strcmp(V.periods, 'session'))
+    secs(end + 1) = section('Whole session', {sprintf(['%s has one row, worked out over the whole recording rather ' ...
+        'than tone by tone.'], it.name)});
 %
 elseif any(strcmp(V.periods, 'iti'))
     secs(end + 1) = section('Tone ON and Tone OFF', {on, ['Tone OFF is the inter-trial interval (ITI) after each ' ...
@@ -336,7 +410,11 @@ if numel(V.days) > 1
 else
     dayTxt = V.days{1};
 end
-binTxt = struct('each', 'each tone', 'three', '3-tone bins', 'all', 'all tones');
+% SV, December 9, 2026: I changed
+% binTxt = struct('each', 'each tone', 'three', '3-tone bins', 'all', 'all tones');
+% to this (+ Session bins, FCXD_Plot_SVv1.5.0):
+binTxt = struct('each', 'each tone', 'three', '3-tone bins', 'all', 'all tones', 'session', 'whole session');
+%
 zTxt = 'All zones';
 if strcmp(it.id, 'shocks_avoided'), zTxt = 'Platform';
 elseif ~isempty(z), zTxt = upperFirst(zn); end

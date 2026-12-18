@@ -10,8 +10,16 @@
 //               runs 600 ms as soon as the beam is broken (right away if the
 //               mouse is already in the port). Then a 5 s timeout, then the
 //               next interval.
+// SV, December 8, 2026: I changed
 //   every_poke  Same as reward_every_poke.ino: 600 ms of pump at every new
 //               beam break, at most one reward start per second.
+// to this (no 1 s limit any more, see LOCKOUT_MS below):
+//   every_poke  600 ms of pump at every new beam break that starts after the
+//               previous pump has stopped (a poke during the 600 ms is ignored).
+// SV, December 8, 2026: and back to the first text (v1.7.8: the 1 s limit is back, see LOCKOUT_MS):
+//   every_poke  Same as reward_every_poke.ino: 600 ms of pump at every new
+//               beam break, at most one reward start per second.
+//
 //
 // Default: until a SCHEDULE command arrives it runs DEFAULT_SCHEDULE (vi), so on
 // its own it behaves like reward_sketch.ino. FCXD_SVv1 always sends a command
@@ -56,7 +64,18 @@ const unsigned long PUMP_MS     = 600;   // pump run time per reward (both sched
 const unsigned long DEBOUNCE_MS = 10;    // beam and pin 10 must hold a new level this long
 
 // every_poke
+// SV, December 8, 2026: I changed
+// const unsigned long LOCKOUT_MS = 1000;   // min time between reward starts
+// to this (Sam on the rig, 12-08: "i selected reward delivered every poke but reward was not delivered every poke".
+// Test3 had 25 pokes and 19 pumps; all 6 misses came 0.87-0.98 s after the previous pump started. Asked to keep the
+// 1 s limit or remove it, his answer read as remove; no reply to the 5-minute check, so removed. 0 = no limit: a new
+// beam break gets a reward as soon as the previous 600 ms pump has stopped. Set it back to 1000 to restore the limit):
+// const unsigned long LOCKOUT_MS = 0;      // min time between reward starts (0 = none, the pump time still applies)
+// SV, December 8, 2026: I changed it back to this (v1.7.8. Sam, asked whether Fib.PMA ran with the 1 s limit: "if so
+// keep it. this is probably so the reward port doesn't overflow". It did: reward_every_poke.ino had it, and so did this
+// sketch until 1.7.7):
 const unsigned long LOCKOUT_MS = 1000;   // min time between reward starts
+//
 
 // vi
 const unsigned int  VI_INTERVAL_S[] = {1, 4, 8, 12, 18, 24, 31, 41, 57, 99};

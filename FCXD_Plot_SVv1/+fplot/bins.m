@@ -14,6 +14,13 @@ switch lower(mode)
         groups = arrayfun(@(a) a:min(a + 2, nTones), st, 'UniformOutput', false);
     case 'all'
         groups = {1:nTones};
+    % SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, Sam's mock-up A picked in his place after 5 minutes: the
+    % whole recording as one window, fplot.per_tone's 'session' period, one column whatever the tones)
+    case 'session'
+        groups = {1};
+        labels = {'Session'};
+        return;
+    %
     otherwise
         error('fplot:bins', 'Unknown bins mode "%s" (each, three, all).', mode);
 end

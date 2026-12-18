@@ -55,7 +55,27 @@ inlineNames = {'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T6b', 'T7', 'T9', 'T8', 'T10
 % SV, December 7, 2026: I changed
 % laterNames = arrayfun(@(k) sprintf('T%d', k), 18:35, 'UniformOutput', false);
 % to this:  (v1.7.6: T36 = the Plot-only start from the Plot shortcut)
-laterNames = arrayfun(@(k) sprintf('T%d', k), 18:36, 'UniformOutput', false);
+% SV, December 8, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:36, 'UniformOutput', false);
+% to this:  (v1.7.7: T37 = Open in Arduino IDE + the app folder in Setup check, T38 = test1_<ID> is a test run,
+% T39 = Re-track's Clear finished stays cleared after a restart)
+% SV, December 8, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:39, 'UniformOutput', false);
+% to this:  (v1.7.8: T40 = the shock review, T41 = the idle timers draw only what changed, T42 = the end window's clock +
+% the Video jobs pills)
+% SV, December 9, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:42, 'UniformOutput', false);
+% to this:  (v1.7.8: T43 camera frame ownership, T44 deleted ROI + Calibrate, both from the 5th Flr rig)
+% SV, December 10, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:50, 'UniformOutput', false);
+% to this:  (v1.7.9: T51 the reason label holds still)
+% SV, December 10, 2026: I changed
+% laterNames = arrayfun(@(k) sprintf('T%d', k), 18:51, 'UniformOutput', false);
+% to this:  (v1.7.9: T52 the Camera light, Reconnect's 10 s, the ID folders checkbox)
+laterNames = arrayfun(@(k) sprintf('T%d', k), 18:52, 'UniformOutput', false);
+%
+%
+%
 %
 %
 only = cellstr(o.only);
@@ -379,13 +399,27 @@ if o.encode
         chk('T7 .mat copied to Box folder', isfile(fullfile(box, [tn te])), '');
         % SV, November 12, 2026: I added  (v1.5.9, Sam's pick B: the done row lists the 4 steps)
         ck = char(10003); da = char(8211);
-        want = sprintf('%s mp4 %s %d/%d %s raw %s Box', ck, ck, T1.framesLogged, T1.framesLogged, ck, ck);
-        chk('T7 done row: every step ticked ("<check> mp4 <check> N/N <check> raw <check> Box")', ...
+        % SV, December 8, 2026: I changed
+        % want = sprintf('%s mp4 %s %d/%d %s raw %s Box', ck, ck, T1.framesLogged, T1.framesLogged, ck, ck);
+        % chk('T7 done row: every step ticked ("<check> mp4 <check> N/N <check> raw <check> Box")', ...
+        %     isfield(st, 'archived') && isequal(st.archived, true) && strcmp(FCXD_SVv1.doneChecklist(st), want), ...
+        %     strrep(strrep(FCXD_SVv1.doneChecklist(st), ck, 'v'), da, '-'));
+        % st0 = struct('framesOut', 1822, 'framesExpected', 1822, 'copied', false, 'archived', true);
+        % chk('T7 ... a skipped step gets a dash (test run: "- Box")', ...
+        %     strcmp(FCXD_SVv1.doneChecklist(st0), sprintf('%s mp4 %s 1822/1822 %s raw %s Box', ck, ck, ck, da)), '');
+        % to this (v1.7.8, Sam's pick B: the steps in words, "Compressed . Info bar . Raw archived . On Box"; this
+        % call gives no info bar, so that step is left out; the frame count only when it does not match):
+        dt = [' ' char(183) ' '];
+        want = [ck ' Compressed' dt ck ' Raw archived' dt ck ' On Box'];
+        chk('T7 done row: every step done ("<check> Compressed . <check> Raw archived . <check> On Box")', ...
             isfield(st, 'archived') && isequal(st.archived, true) && strcmp(FCXD_SVv1.doneChecklist(st), want), ...
             strrep(strrep(FCXD_SVv1.doneChecklist(st), ck, 'v'), da, '-'));
         st0 = struct('framesOut', 1822, 'framesExpected', 1822, 'copied', false, 'archived', true);
-        chk('T7 ... a skipped step gets a dash (test run: "- Box")', ...
-            strcmp(FCXD_SVv1.doneChecklist(st0), sprintf('%s mp4 %s 1822/1822 %s raw %s Box', ck, ck, ck, da)), '');
+        chk('T7 ... a skipped step gets a dash (test run: "- Not on Box"); info bar given: "<check> Info bar"', ...
+            strcmp(FCXD_SVv1.doneChecklist(st0), [ck ' Compressed' dt ck ' Raw archived' dt da ' Not on Box']) && ...
+            strcmp(FCXD_SVv1.doneChecklist(st0, false, true), [ck ' Compressed' dt ck ' Info bar' dt ck ' Raw archived' dt da ' Not on Box']), ...
+            FCXD_SVv1.doneChecklist(st0, false, true));
+        %
         %
         % SV, November 12, 2026: I added  (v1.5.7: compress message, upload in pieces with %)
         Jt = jsondecode(fileread(job.jobFile));
@@ -1200,6 +1234,22 @@ grp = { ...
     'T34', @() fcxd_selftest_v173(o, @chk);    % v1.7.3: FCXD_SVv1.7.3 name, layout, sizes, log order, Watch
     'T35', @() fcxd_selftest_v174_plumbing(o, @chk, ffmpeg, ffprobe);   % SV, November 25, 2026: I added (v1.7.4: Upload again without the .avi, Re-track double launch)
     'T36', @() fcxd_selftest_v176_plotonly(o, @chk);    % SV, December 7, 2026: I added (v1.7.6: Plot-only start, the Plot shortcut)
+    'T37', @() fcxd_selftest_v177_ide_folder(o, @chk);  % SV, December 8, 2026: I added (v1.7.7: Open in Arduino IDE, app folder in Setup check)
+    'T38', @() fcxd_selftest_v177_testprefix(o, @chk);  % SV, December 8, 2026: I added (v1.7.7: test1_<ID> is a test run)
+    'T39', @() fcxd_selftest_v177_clear(o, @chk);       % SV, December 8, 2026: I added (v1.7.7: Re-track Clear stays cleared)
+    'T40', @() fcxd_selftest_v178_shockreview(o, @chk); % SV, December 8, 2026: I added (v1.7.8: shock review)
+    'T41', @() fcxd_selftest_v178_idle(o, @chk);        % SV, December 8, 2026: I added (v1.7.8: idle timers draw only changes)
+    'T42', @() fcxd_selftest_v178_endclock_pills(o, @chk);   % SV, December 8, 2026: I added (v1.7.8: end window clock, job pills)
+    'T43', @() fcxd_selftest_v178_camera(o, @chk);      % SV, December 9, 2026: I added (v1.7.8: camera frame ownership, Reconnect)
+    'T44', @() fcxd_selftest_v178_roi_calib(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: deleted ROI off the screen, Calibrate picture)
+    'T45', @() fcxd_selftest_v178_prelaunch(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: the tracking check before Launch)
+    'T46', @() fcxd_selftest_v178_photokeep(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: a test run keeps the empty box photo)
+    'T47', @() fcxd_selftest_v178_layout_tags(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: layout B, free Day tags, the ID switch, red vs orange)
+    'T48', @() fcxd_selftest_v178_setups(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: saved QuickTrack setups)
+    'T49', @() fcxd_selftest_v178_mousescale(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: size rules follow the mouse)
+    'T50', @() fcxd_selftest_v178_sessions(o, @chk);   % SV, December 9, 2026: I added (v1.7.8: OFT session + own-ID session, end to end)
+    'T51', @() fcxd_selftest_v179_reasonlabel(o, @chk);   % SV, December 10, 2026: I added (v1.7.9: the reason label holds still)
+    'T52', @() fcxd_selftest_v179_camlight(o, @chk);   % SV, December 10, 2026: I added (v1.7.9: Camera light, Reconnect waits, ID folders)
     };
 for q = 1:size(grp, 1)
     if stopped, break; end

@@ -117,6 +117,12 @@ mk('sham_TrainD1', 'A_01_sham_TrainD1_SV_Nov13', '2026-11-13_09-00-00', [90 90 9
 mk('sham_TrainD1', 'A_01_sham_TrainD1_SV_Nov13', '2026-11-13_09-30-00', [250 250 20], 120);    % 2nd run: latest
 mk('Retr', 'A_02_Retr_SV_Nov19', '2026-11-19_10-00-00', [20 250 250], 120);
 mk('test_runs', 'test1', '2026-11-19_09-00-00', [0 0 0], 120);
+% SV, December 17, 2026: I added
+% (v1.7.9, Sam on the SDIG activity maps PDF, 2026-12-14: "the test_ activity maps should not make it in here". The
+% rig names its test runs test1_<the real ID>, and only a bare "test1" was tested here, so the PDF had a test1_SDIG_01
+% column. This map must not add an A_04 column, and the counts above must not change)
+mk('test_runs', 'test1_A_04_sham_HabD1_SV_Nov9', '2026-11-19_09-30-00', [0 0 0], 120);
+%
 pdf = fullfile(r4, 'A activity maps.pdf');
 ps = fullfile(fileparts(which('FCXD_SVv1')), 'fcxd_activity_maps.ps1');
 cmd = sprintf(['powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& ''%s'' -ExpDir ''%s'' ' ...
@@ -124,13 +130,23 @@ cmd = sprintf(['powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypas
 [stP, outP] = system(cmd);
 Rm = struct('ok', false); try Rm = jsondecode(strtrim(outP)); catch, end
 txt = ''; if isfile(pdf), fid = fopen(pdf, 'r'); txt = fread(fid, Inf, '*uint8')'; fclose(fid); txt = char(txt); end
-chk('T30 activity-map PDF: made (5 maps: 3 days x 3 animals, "1" = "01", the test run left out), one US-letter portrait page', ...
+% SV, December 17, 2026: I changed
+% chk('T30 activity-map PDF: made (5 maps: 3 days x 3 animals, "1" = "01", the test run left out), one US-letter portrait page', ...
+% to this:  (v1.7.9: the test runs are now "test1" and "test1_<a real ID>", and both stay out)
+chk('T30 activity-map PDF: made (5 maps: 3 days x 3 animals, "1" = "01", test1 and test1_<ID> left out), one US-letter portrait page', ...
     stP == 0 && Rm.ok && Rm.nMaps == 5 && Rm.nDays == 3 && Rm.nAnimals == 3 && contains(txt, '/MediaBox [0 0 612 792]') && ...
     contains(txt, '/Count 1') && numel(strfind(txt, '/Subtype /Image')) == 5, strtrim(outP));
 pos = @(s) min([strfind(txt, ['(' s ') Tj']), Inf]);
+% SV, December 17, 2026: I changed
+% chk('T30 activity-map PDF: rows HabD1, TrainD1, Retr (in that order), columns A_01, A_02, A_03, groups under the names', ...
+%     pos('HabD1') < pos('TrainD1') && pos('TrainD1') < pos('Retr') && pos('A_01') < pos('A_02') && pos('A_02') < pos('A_03') && ...
+%     isfinite(pos('sham')) && isfinite(pos('tms')) && ~isfinite(pos('test1')), '');
+% to this:  (v1.7.9: A_04 exists only as a test run, so it must not be a column of its own. This is the check that
+% fails without fcxd_activity_maps.ps1's new rule)
 chk('T30 activity-map PDF: rows HabD1, TrainD1, Retr (in that order), columns A_01, A_02, A_03, groups under the names', ...
     pos('HabD1') < pos('TrainD1') && pos('TrainD1') < pos('Retr') && pos('A_01') < pos('A_02') && pos('A_02') < pos('A_03') && ...
-    isfinite(pos('sham')) && isfinite(pos('tms')) && ~isfinite(pos('test1')), '');
+    isfinite(pos('sham')) && isfinite(pos('tms')) && ~isfinite(pos('test1')) && ~isfinite(pos('A_04')), '');
+%
 chk('T30 activity-map PDF: 2 runs of A_01 on TrainD1 = the latest + "2 runs, latest shown"', contains(txt, '(2 runs, latest shown) Tj'), '');
 % full resolution: the latest run's PNG data (IDAT) is in the PDF byte for byte; the earlier run's is not
 idA = pngIdat(fullfile(r4, 'sham_TrainD1', 'A_01_sham_TrainD1_SV_Nov13', 'quicktrack', ...

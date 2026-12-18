@@ -9,7 +9,8 @@ function [T, mice, Wt] = per_tone(runs, id, period, zone)
 %   [T, mice, Wt] = fplot.per_tone(runs, 'pokes_rate', 'iti', '')    Wt = minutes of each window (rate items)
 %
 % runs     struct array, one run per mouse (fplot.pick_run already applied)
-% period   'tone' or 'iti' (fplot.windows)
+% period   'tone' or 'iti' (fplot.windows), or 'session' (the whole recording, one column; SV, December 9, 2026: I
+%          added)
 % zone     '' (whole box), 'platform', 'reward', ...
 % T        mice x tones (NaN = nothing tracked, or no such window). fplot.table_for gives the same numbers
 %          already binned; this one is kept per tone so the Plot tab can re-bin without recomputing.
@@ -32,7 +33,11 @@ end
 % (the same day: + 'platform_tone_iti', the same on the platform; was if strcmp(id, 'reward_tone_iti'), the zone 'reward')
 if any(strcmp(id, {'reward_tone_iti', 'platform_tone_iti'}))
     z = 'reward';
-    if strcmp(id, 'platform_tone_iti'), z = 'platform'; end
+    % SV, December 10, 2026: I changed
+    % if strcmp(id, 'platform_tone_iti'), z = 'platform'; end
+    % to this (Tone preference's platform row asks for reward_tone_iti on the platform):
+    if strcmp(id, 'platform_tone_iti') || strcmp(zone, 'platform'), z = 'platform'; end
+    %
     [Tt, mice] = fplot.per_tone(runs, 'zone_time', 'tone', z);
     Ti = fplot.per_tone(runs, 'zone_time', 'iti', z);
     n = max(size(Tt, 2), size(Ti, 2));
@@ -49,6 +54,19 @@ T = NaN(numel(runs), nT);
 isRate = endsWith(id, '_rate');
 Wt = [];
 if isRate, Wt = NaN(numel(runs), nT); end
+%
+% SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, period 'session', Sam's mock-up A picked in his place after
+% 5 minutes: the whole recording, first frame to last, as one window and one column, for days without tones such as
+% OFT and for any other day)
+if strcmp(period, 'session')
+    T = NaN(numel(runs), 1);
+    if isRate, Wt = NaN(numel(runs), 1); end
+    for i = 1:numel(runs)
+        T(i) = fplot.metric(id, runs(i), 1, runs(i).nFrames, zone);
+        if isRate, Wt(i) = runs(i).nFrames / runs(i).fps / 60; end %#ok<AGROW> (preset above)
+    end
+    return;
+end
 %
 for i = 1:numel(runs)
     W = fplot.windows(runs(i));

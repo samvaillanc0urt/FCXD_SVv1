@@ -25,14 +25,22 @@ B = struct('folder', {}, 'name', {}, 'day', {}, 'session', {}, 'subject', {}, 'm
     'stop', {}, 'minutes', {});
 if isempty(root) || ~isfolder(root), return; end
 skip = {'outdated', 'proposed trash', 'og_large_vids', 'quicktrack', 'photometry_results'};
-dayRe = '^(?:(?:sham|tms)_)?(?:Hab|Train|Retr|Test|Ext)[A-Za-z]*\d*$';
+% SV, December 9, 2026: I changed
+% dayRe = '^(?:(?:sham|tms)_)?(?:Hab|Train|Retr|Test|Ext)[A-Za-z]*\d*$';
+% to this (FCXD_Plot_SVv1.5.0, free day tags: the Day folders fplot.load_experiment reads, fplot.day_folder):
+%
 B = look(B, root, '', '');
 top = subdirs(root, skip);
 for i = 1:numel(top)
     d1 = fullfile(root, top{i});
-    isDay = ~isempty(regexpi(top{i}, dayRe, 'once'));
-    day = '';
-    if isDay, day = regexprep(top{i}, '^(?i)(sham|tms)_', ''); end
+    % SV, December 9, 2026: I changed
+    % isDay = ~isempty(regexpi(top{i}, dayRe, 'once'));
+    % day = '';
+    % if isDay, day = regexprep(top{i}, '^(?i)(sham|tms)_', ''); end
+    % to this (OFT, tms_EZM ... too):
+    day = fplot.day_folder(root, top{i});
+    isDay = ~isempty(day);
+    %
     B = look(B, d1, day, '');
     if ~isDay, continue; end
     for j = subdirs(d1, skip)

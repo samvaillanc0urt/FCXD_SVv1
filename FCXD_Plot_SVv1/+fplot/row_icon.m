@@ -25,7 +25,20 @@ if strcmp(id, 'shocks_avoided')
 % SV, December 5, 2026: I added (Reward, tone - ITI: one row about the reward port, tone or not)
 elseif strcmp(period, 'toneiti')
     n = 'PMA_5_atRewardPort';
-    if strcmp(id, 'platform_tone_vs_iti'), n = 'PMA_6_onPlatform'; end   % (the same day: the platform's, icon 6)
+    % SV, December 10, 2026: I changed
+    % if strcmp(id, 'platform_tone_vs_iti'), n = 'PMA_6_onPlatform'; end   % (the same day: the platform's, icon 6)
+    % to this (+ Tone preference's platform row):
+    if strcmp(id, 'platform_tone_vs_iti') || strcmp(zone, 'platform'), n = 'PMA_6_onPlatform'; end
+    %
+%
+% SV, December 9, 2026: I added (FCXD_Plot_SVv1.5.0, Session bins: no tone in the window, so the zone's own icon
+% without a tone, Sam's icons 6 and 5, and none for the whole box; the tone-off speaker read as "Tone OFF")
+elseif strcmp(period, 'session')
+    switch zone
+        case 'platform', n = 'PMA_6_onPlatform';
+        case 'reward',   n = 'PMA_5_atRewardPort';
+        otherwise,       f = ''; return;
+    end
 %
 else
     switch zone

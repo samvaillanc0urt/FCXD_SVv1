@@ -121,10 +121,17 @@ chk('T19 Compress now -> compressed, raw moved, then "waiting to upload" (nothin
 if strcmp(st.state, 'waiting to upload')
     app.updateJobs();
     D = app.U.jobTable.Data; k = find(strcmp(D(:, 2), 'waiting to upload'), 1);
-    want = sprintf('%s mp4 %s %d/%d %s raw %s Box', char(10003), char(10003), R.framesLogged, R.framesLogged, ...
-        char(10003), char(8230));
-    chk('T19 ... its row: "<check> mp4 <check> N/N <check> raw ... Box"', ~isempty(k) && strcmp(D{k, 4}, want), ...
-        strrep(strrep(D{max(k, 1), 4}, char(10003), 'v'), char(8230), '...'));
+    % SV, December 8, 2026: I changed
+    % want = sprintf('%s mp4 %s %d/%d %s raw %s Box', char(10003), char(10003), R.framesLogged, R.framesLogged, ...
+    %     char(10003), char(8230));
+    % chk('T19 ... its row: "<check> mp4 <check> N/N <check> raw ... Box"', ~isempty(k) && strcmp(D{k, 4}, want), ...
+    %     strrep(strrep(D{max(k, 1), 4}, char(10003), 'v'), char(8230), '...'));
+    % to this (v1.7.8, Sam's pick B: the steps in words; the info bar from the job's own file):
+    ck = char(10003); dt = [' ' char(183) ' '];
+    want = [ck ' Compressed' dt ck ' Info bar' dt ck ' Raw archived' dt char(8230) ' Box'];
+    chk('T19 ... its row: "<check> Compressed . <check> Info bar . <check> Raw archived . ... Box"', ~isempty(k) && ...
+        strcmp(D{k, 4}, want), strrep(strrep(D{max(k, 1), 4}, char(10003), 'v'), char(8230), '...'));
+    %
 end
 % SV, November 16, 2026: I changed
 % n2 = app.releaseJobs('upload');
